@@ -11,7 +11,6 @@ export function stripHtml(text: string): string {
             .replace(/&quot;/g, '"')
             .replace(/&#39;/g, "'")
             .replace(/&nbsp;/g, ' ')
-            // NewsAPI appends a literal '… [+28934 chars]' to truncated content.
             .replace(/\s*\[\+[\d,]+\s*chars\]\s*$/i, '')
             .replace(/\s{2,}/g, ' ')
             .trim()
@@ -107,7 +106,7 @@ export async function updateArticleQueryTime() {
     }
 }
 
-/** The last successful sync time, for display (e.g. "Last updated 4 minutes ago"). */
+/** The last successful sync time. */
 export async function getLastQueryTime(): Promise<string | null> {
     const db = await getDb();
     const row = (await db.getFirstAsync('SELECT * FROM metadata')) as MetadataRow | null;

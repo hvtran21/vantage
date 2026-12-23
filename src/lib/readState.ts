@@ -1,16 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getDb } from '@/lib/database';
 
-/**
- * What you've already read. Deliberately device-only: unlike saves, blocks and
- * interests, a reading history isn't worth what it costs in privacy to ship off
- * the phone, so none of this needs the push/rollback dance the other lib/
- * modules do.
- */
-
 const HIDE_READ_KEY = 'hideReadArticles';
 
-/** Stamps an article read, keeping the *first* read -- hence `read_at IS NULL`. */
 export async function markArticleRead(id: string): Promise<string> {
     const readAt = new Date().toISOString();
     const db = await getDb();
@@ -25,7 +17,6 @@ export async function markArticleRead(id: string): Promise<string> {
     return row?.read_at ?? readAt;
 }
 
-/** The undo for a mis-tap. */
 export async function markArticleUnread(id: string): Promise<void> {
     const db = await getDb();
     await db.runAsync('UPDATE articles SET read_at = NULL WHERE id = ?', [id]);
@@ -39,7 +30,6 @@ export async function countReadArticles(): Promise<number> {
     return row?.total ?? 0;
 }
 
-/** Clears the history without deleting the articles. */
 export async function clearReadHistory(): Promise<number> {
     const db = await getDb();
     const result = await db.runAsync(

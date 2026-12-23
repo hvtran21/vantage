@@ -8,8 +8,6 @@ on:
 permissions:
   contents: read
 
-# A newer push to a PR makes its older run pointless. Pushes to master each keep a result, so
-# they get a group of their own: a shared one would still drop all but the newest pending run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -30,7 +28,6 @@ jobs:
           cache: npm
           cache-dependency-path: src/package-lock.json
 
-      # The lockfile is written by npm 11; the npm bundled with Node 22 (10) can't install from it.
       - name: Install npm 11
         run: npm install -g npm@11
 

@@ -58,7 +58,6 @@ test('refuses missing and empty values', () => {
 });
 
 test('refuses a value that is not a string', () => {
-    // The feed is JSON, so a field can be anything.
     for (const url of [42, {}, ['https://cdn.example.com/a.jpg'], true]) {
         assert.equal(safeImageUri(url as unknown as string), undefined);
     }

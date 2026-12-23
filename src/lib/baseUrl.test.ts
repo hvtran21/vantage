@@ -40,7 +40,6 @@ test('a release build refuses anything else that is not https', () => {
 });
 
 test('the error does not repeat the rejected value', () => {
-    // A mistyped value can carry a credential, e.g. http://user:pw@host.
     assert.throws(
         () => resolveBaseUrl('http://user:hunter2@api.hvtran.com', false),
         (err: Error) => !err.message.includes('hunter2'),
