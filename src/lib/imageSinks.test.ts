@@ -4,8 +4,6 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// There is no component test setup, so this keeps the wiring honest: every place the app hands
-// a URL to the image view or its prefetch has to have been through safeImageUri.
 const root = join(import.meta.dirname, '..');
 
 function sourceFiles(dir: string): string[] {
@@ -35,12 +33,9 @@ test('every remote image source is a checked URI', () => {
     assert.deepEqual(offenders, []);
 });
 
-test('the two image sinks are still where this test looks', () => {
+test('the image sink is still where this test looks', () => {
     const uses = files.filter((file) =>
         /safeImageUri\(/.test(readFileSync(join(root, file), 'utf8')),
     );
-    assert.deepEqual(uses.map((f) => f.replaceAll('\\', '/')).sort(), [
-        'app/article/[id].tsx',
-        'components/NewsCard.tsx',
-    ]);
+    assert.deepEqual(uses.map((f) => f.replaceAll('\\', '/')).sort(), ['components/StoryRow.tsx']);
 });

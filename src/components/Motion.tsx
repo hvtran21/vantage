@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { MOTION_SCALE, type MotionPreference } from '@/lib/motion';
 
 const STORAGE_KEY = 'motionPreference';
@@ -30,8 +31,6 @@ export function useMotion(): MotionApi {
 export function MotionProvider({ children }: { children: ReactNode }) {
     const [preference, setPreferenceState] = useState<MotionPreference>('default');
 
-    // A stored preference always wins. Only a first launch -- nothing in
-    // AsyncStorage yet -- falls back to the OS-level reduce-motion setting.
     useEffect(() => {
         (async () => {
             const stored = await AsyncStorage.getItem(STORAGE_KEY);
@@ -54,7 +53,12 @@ export function MotionProvider({ children }: { children: ReactNode }) {
         [preference, setPreference],
     );
 
-    return <MotionContext.Provider value={api}>{children}</MotionContext.Provider>;
+    return (
+        <MotionContext.Provider value={api}>
+            <ReducedMotionConfig mode={ReduceMotion.Never} />
+            {children}
+        </MotionContext.Provider>
+    );
 }
 
 export default MotionProvider;

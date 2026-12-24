@@ -1,380 +1,131 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 import { Tabs } from 'expo-router';
-import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
-import { faHome, faBookmark, faUser } from '@fortawesome/free-solid-svg-icons';
-import {
-    Text,
-    Pressable,
-    StyleSheet,
-    Platform,
-    I18nManager,
-    useWindowDimensions,
-} from 'react-native';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
-import Animated, {
-    Extrapolation,
-    interpolate,
-    runOnJS,
-    useAnimatedReaction,
-    useAnimatedStyle,
-    useSharedValue,
-    withSpring,
-    withTiming,
-} from 'react-native-reanimated';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme, type Theme } from '@/components/Theme';
+import { FONT, useTheme } from '@/components/Theme';
+import { Icon, type IconName } from '@/components/Icon';
 import { useHaptics } from '@/components/Haptics';
 import { useMotion } from '@/components/Motion';
-import { scaleMs, scaleSpring } from '@/lib/motion';
-import { TabBarScrollProvider, useTabBarScroll } from '@/components/TabBarScroll';
-import {
-    TAB_BAR_GAP,
-    TAB_BAR_HEIGHT as BAR_HEIGHT,
-    TAB_PUCK_SIZE as PUCK_SIZE,
-    TAB_SIDE_INSET as SIDE_INSET,
-} from '@/components/styles';
+import { scaleMs } from '@/lib/motion';
 
-const INDICATOR_INSET = 6;
-const SLIDE = { damping: 18, stiffness: 190, mass: 0.6 };
+const ICONS: Record<string, IconName> = {
+    index: 'today',
+    browse: 'browse',
+    saved: 'saved',
+    settings: 'settings',
+};
+const FILLS = new Set(['index', 'saved']);
 
-const BAR_RADIUS = 26;
+type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-// Eased rather than linear: the opening third takes only a sliver off the width,
-// so the bar reads as holding on before it commits.
-const SHAPE_STOPS = [0, 0.32, 0.68, 1] as const;
-
-// Disjoint, so the row is gone before the puck arrives.
-const ROW_FADE = [0.18, 0.62] as const;
-const PUCK_FADE = [0.68, 1] as const;
-
-// expo-blur's Android blur now needs a BlurTargetView behind the bar, and
-// without one it silently draws none, leaving feed text readable through the
-// translucent fill. So only iOS gets the frosted bar; Android stays solid.
-const BLURRED = Platform.OS === 'ios';
-
-// Derived from Tabs itself (rather than imported from @react-navigation/
-// bottom-tabs) because expo-router re-declares this type on its own, and the
-// two have drifted apart before -- this stays correct by construction.
-type CustomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
-
-// Fully custom tab bar. react-navigation's default button reserves its own
-// bottom padding that can't be overridden cleanly, so we own the layout instead.
-function CustomTabBar({ state, descriptors, navigation }: CustomTabBarProps) {
-    const insets = useSafeAreaInsets();
-    const { width: screenWidth } = useWindowDimensions();
+function TabBar({ state, descriptors, navigation }: TabBarProps) {
     const theme = useTheme();
-    const tab_styles = useMemo(() => makeTabStyles(theme), [theme]);
-
-    const expandedWidth = Math.max(PUCK_SIZE, screenWidth - SIDE_INSET * 2);
-    const itemWidth = expandedWidth / state.routes.length;
-
-    const indicatorX = useSharedValue(0);
-    const lastItemWidth = useRef(0);
-    const { collapse, expand } = useTabBarScroll();
     const haptics = useHaptics();
-    const { scale } = useMotion();
-
-    // pointerEvents can't come from an animated style, and the clipped row has to
-    // stop taking taps once the puck covers it.
-    const [collapsed, setCollapsed] = useState(false);
-    useAnimatedReaction(
-        () => collapse.value > 0.5,
-        (isCollapsed, was) => {
-            if (isCollapsed !== was) runOnJS(setCollapsed)(isCollapsed);
-        },
-    );
-
-    useEffect(() => {
-        if (!itemWidth) return;
-        // flexDirection: 'row' mirrors under RTL, so the travel flips with it.
-        const target = state.index * itemWidth * (I18nManager.isRTL ? -1 : 1);
-        const resized = lastItemWidth.current !== itemWidth;
-        lastItemWidth.current = itemWidth;
-        // Motion "off" would divide SLIDE's stiffness/damping by zero -- jump
-        // straight to the target instead of animating, same as a resize.
-        indicatorX.value =
-            resized || scale === 0 ? target : withSpring(target, scaleSpring(scale, SLIDE));
-    }, [state.index, itemWidth, indicatorX, scale]);
-
-    // A tab switch always lands back at full size -- the screen you just
-    // left being scrolled down shouldn't leave the bar shrunk on the one you
-    // switched to.
-    useEffect(() => {
-        collapse.value = withTiming(0, { duration: scaleMs(scale, 200) });
-    }, [state.index, collapse, scale]);
-
-    const indicatorStyle = useAnimatedStyle(() => ({
-        transform: [{ translateX: indicatorX.value }],
-    }));
-
-    const barStyle = useAnimatedStyle(() => ({
-        width: interpolate(
-            collapse.value,
-            SHAPE_STOPS,
-            [expandedWidth, expandedWidth - 26, expandedWidth * 0.42, PUCK_SIZE],
-            Extrapolation.CLAMP,
-        ),
-        height: interpolate(
-            collapse.value,
-            SHAPE_STOPS,
-            [BAR_HEIGHT, BAR_HEIGHT, BAR_HEIGHT - 8, PUCK_SIZE],
-            Extrapolation.CLAMP,
-        ),
-        borderRadius: interpolate(
-            collapse.value,
-            [0, 1],
-            [BAR_RADIUS, PUCK_SIZE / 2],
-            Extrapolation.CLAMP,
-        ),
-    }));
-
-    const pillStyle = useAnimatedStyle(() => ({
-        borderRadius: interpolate(
-            collapse.value,
-            [0, 1],
-            [BAR_RADIUS, PUCK_SIZE / 2],
-            Extrapolation.CLAMP,
-        ),
-    }));
-
-    const rowStyle = useAnimatedStyle(() => ({
-        opacity: interpolate(collapse.value, ROW_FADE, [1, 0], Extrapolation.CLAMP),
-    }));
-
-    const puckStyle = useAnimatedStyle(() => ({
-        opacity: interpolate(collapse.value, PUCK_FADE, [0, 1], Extrapolation.CLAMP),
-        transform: [
-            { scale: interpolate(collapse.value, PUCK_FADE, [0.7, 1], Extrapolation.CLAMP) },
-        ],
-    }));
-
-    const activeRoute = state.routes[state.index];
-    const activeIcon = descriptors[activeRoute.key].options.tabBarIcon;
-    const activeLabel = descriptors[activeRoute.key].options.title ?? activeRoute.name;
-
-    const onPuckPress = useCallback(() => {
-        haptics.light();
-        expand();
-    }, [haptics, expand]);
+    const insets = useSafeAreaInsets();
 
     return (
-        <Animated.View
+        <View
+            accessibilityRole="tablist"
             style={[
-                tab_styles.wrapper,
-                { bottom: insets.bottom + TAB_BAR_GAP },
-                I18nManager.isRTL ? { right: SIDE_INSET } : { left: SIDE_INSET },
-                barStyle,
+                styles.bar,
+                {
+                    backgroundColor: theme.wall,
+                    borderTopColor: theme.line,
+                    paddingBottom: Math.max(insets.bottom - 8, 8),
+                },
             ]}
         >
-            <Animated.View style={[tab_styles.pill, pillStyle]}>
-                {BLURRED && (
-                    <BlurView
-                        intensity={65}
-                        tint={theme.dark ? 'dark' : 'light'}
-                        style={StyleSheet.absoluteFill}
-                    />
-                )}
+            {state.routes.map((route, index) => {
+                const focused = state.index === index;
+                const color = focused ? theme.ink : theme.ink2;
+                const label = descriptors[route.key].options.title ?? route.name;
 
-                <LinearGradient
-                    colors={[theme.tab_glint, 'transparent']}
-                    pointerEvents="none"
-                    style={StyleSheet.absoluteFill}
-                />
+                const onPress = () => {
+                    const event = navigation.emit({
+                        type: 'tabPress',
+                        target: route.key,
+                        canPreventDefault: true,
+                    });
+                    if (!focused && !event.defaultPrevented) {
+                        haptics.selection();
+                        navigation.navigate(route.name);
+                    }
+                };
 
-                {/* Fixed width and height so the three items hold their layout
-                    while the pill narrows around them and clips. */}
-                <Animated.View
-                    pointerEvents={collapsed ? 'none' : 'auto'}
-                    style={[tab_styles.row, { width: expandedWidth, height: BAR_HEIGHT }, rowStyle]}
-                >
-                    {itemWidth > 0 && (
-                        <Animated.View
-                            pointerEvents="none"
-                            style={[
-                                tab_styles.indicator,
-                                { width: itemWidth - INDICATOR_INSET * 2 },
-                                I18nManager.isRTL
-                                    ? { right: INDICATOR_INSET }
-                                    : { left: INDICATOR_INSET },
-                                indicatorStyle,
-                            ]}
-                        />
-                    )}
-
-                    {state.routes.map((route, index) => {
-                        const { options } = descriptors[route.key];
-                        const focused = state.index === index;
-                        const color = focused ? theme.accent : theme.text_tertiary;
-                        const label = options.title ?? route.name;
-
-                        const onPress = () => {
-                            const event = navigation.emit({
-                                type: 'tabPress',
-                                target: route.key,
-                                canPreventDefault: true,
-                            });
-                            if (!focused && !event.defaultPrevented) {
-                                haptics.selection();
-                                navigation.navigate(route.name);
-                            }
-                        };
-
-                        return (
-                            <Pressable
-                                key={route.key}
-                                onPress={onPress}
-                                accessibilityRole="tab"
-                                accessibilityState={{ selected: focused }}
-                                accessibilityLabel={label}
-                                // A bounded ripple would square off the pill's rounded ends.
-                                android_ripple={{
-                                    color: theme.dark
-                                        ? 'rgba(255, 255, 255, 0.10)'
-                                        : 'rgba(15, 23, 32, 0.08)',
-                                    borderless: true,
-                                    radius: 46,
-                                }}
-                                style={({ pressed }) => [
-                                    tab_styles.item,
-                                    pressed && Platform.OS === 'ios' && { opacity: 0.6 },
-                                ]}
-                            >
-                                {options.tabBarIcon?.({ focused, color, size: 20 })}
-                                <Text
-                                    style={[
-                                        tab_styles.label,
-                                        { color },
-                                        focused && tab_styles.label_focused,
-                                    ]}
-                                >
-                                    {label}
-                                </Text>
-                            </Pressable>
-                        );
-                    })}
-                </Animated.View>
-
-                <Animated.View
-                    pointerEvents={collapsed ? 'auto' : 'none'}
-                    style={[tab_styles.puck, puckStyle]}
-                >
+                return (
                     <Pressable
-                        onPress={onPuckPress}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${activeLabel} tab, tap to show all tabs`}
-                        android_ripple={{ color: theme.accent_soft, borderless: true, radius: 28 }}
-                        style={tab_styles.puck_hit}
+                        key={route.key}
+                        onPress={onPress}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: focused }}
+                        accessibilityLabel={label}
+                        style={(press) => [styles.item, press.pressed && styles.pressed]}
                     >
-                        {activeIcon?.({ focused: true, color: theme.accent, size: 22 })}
+                        <Icon
+                            name={ICONS[route.name] ?? 'today'}
+                            color={color}
+                            filled={focused && FILLS.has(route.name)}
+                            weight={focused ? 2.1 : 1.8}
+                        />
+                        <Text
+                            maxFontSizeMultiplier={1.3}
+                            style={[styles.label, { color }, focused && styles.label_focused]}
+                        >
+                            {label}
+                        </Text>
                     </Pressable>
-                </Animated.View>
-            </Animated.View>
-        </Animated.View>
+                );
+            })}
+        </View>
     );
 }
 
 export default function TabLayout() {
     const { scale } = useMotion();
+    const theme = useTheme();
 
     return (
-        <TabBarScrollProvider>
-            <Tabs
-                tabBar={(props) => <CustomTabBar {...props} />}
-                screenOptions={{ headerShown: false, animation: scale === 0 ? 'none' : 'shift' }}
-            >
-                <Tabs.Screen
-                    name="index"
-                    options={{
-                        title: 'Feed',
-                        tabBarIcon: ({ color }) => (
-                            <FontAwesomeIcon icon={faHome} size={19} color={color as string} />
-                        ),
-                    }}
-                />
-                <Tabs.Screen
-                    name="profile"
-                    options={{
-                        title: 'Profile',
-                        tabBarIcon: ({ color }) => (
-                            <FontAwesomeIcon icon={faUser} size={17} color={color as string} />
-                        ),
-                    }}
-                />
-                <Tabs.Screen
-                    name="saved"
-                    options={{
-                        title: 'Saved',
-                        tabBarIcon: ({ color }) => (
-                            <FontAwesomeIcon icon={faBookmark} size={16} color={color as string} />
-                        ),
-                    }}
-                />
-            </Tabs>
-        </TabBarScrollProvider>
+        <Tabs
+            tabBar={(props) => <TabBar {...props} />}
+            screenOptions={{
+                headerShown: false,
+                sceneStyle: { backgroundColor: theme.wall },
+                animation: 'shift',
+                transitionSpec: {
+                    animation: 'timing',
+                    config: { duration: scaleMs(scale, 180) },
+                },
+            }}
+        >
+            <Tabs.Screen name="index" options={{ title: 'Today' }} />
+            <Tabs.Screen name="browse" options={{ title: 'Browse' }} />
+            <Tabs.Screen name="saved" options={{ title: 'Saved' }} />
+            <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+        </Tabs>
     );
 }
 
-const makeTabStyles = (theme: Theme) =>
-    StyleSheet.create({
-        // Positioned + shadowed here; no overflow so the shadow isn't clipped.
-        // Width, height and radius are animated, so only the anchor lives here.
-        wrapper: {
-            position: 'absolute',
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 8 },
-            shadowOpacity: theme.tab_shadow_opacity,
-            shadowRadius: 18,
-            elevation: 14,
-        },
-        // Clips the blur and the over-wide row; separate from wrapper's shadow.
-        pill: {
-            flex: 1,
-            overflow: 'hidden',
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.tab_border,
-            // Translucent only where a real blur backs it.
-            backgroundColor: BLURRED ? theme.tab_bg : theme.elevated,
-        },
-        row: {
-            flexDirection: 'row',
-        },
-        puck: {
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            justifyContent: 'center',
-            alignItems: 'center',
-        },
-        puck_hit: {
-            width: PUCK_SIZE,
-            height: PUCK_SIZE,
-            justifyContent: 'center',
-            alignItems: 'center',
-        },
-        indicator: {
-            position: 'absolute',
-            top: 8,
-            bottom: 8,
-            borderRadius: 28,
-            backgroundColor: theme.accent_soft,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.accent_border,
-        },
-        item: {
-            flex: 1,
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: 4,
-        },
-        label: {
-            fontFamily: 'WorkSans-Regular',
-            fontSize: 10,
-            letterSpacing: 0.3,
-        },
-        label_focused: {
-            fontFamily: 'WorkSans-SemiBold',
-        },
-    });
+const styles = StyleSheet.create({
+    bar: {
+        flexDirection: 'row',
+        paddingTop: 7,
+        borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    item: {
+        flex: 1,
+        minHeight: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 3,
+    },
+    pressed: {
+        opacity: 0.6,
+    },
+    label: {
+        fontFamily: FONT.medium,
+        fontSize: 12,
+    },
+    label_focused: {
+        fontFamily: FONT.semibold,
+    },
+});

@@ -3,25 +3,23 @@ import {
     View,
     Text,
     TextInput,
-    TouchableOpacity,
+    Pressable,
     TouchableWithoutFeedback,
     Keyboard,
     StyleSheet,
-    ActivityIndicator,
     KeyboardAvoidingView,
     Platform,
 } from 'react-native';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useSignIn, useSignUp } from '@clerk/expo';
-import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { accentGradient, useTheme, type Theme } from '@/components/Theme';
+import { FONT, useTheme, type Theme } from '@/components/Theme';
 import { useHaptics } from '@/components/Haptics';
+import { PillButton } from '@/components/ui';
 
 type Mode = 'sign-in' | 'sign-up';
 
-// Clerk's email verification codes are always 6 digits.
 const CODE_LENGTH = 6;
 
 export default function SignInPage() {
@@ -57,7 +55,6 @@ export default function SignInPage() {
         setPendingVerification(false);
     };
 
-    // Both sign-in and sign-up are just "email → code" now, no passwords.
     const handleSendCode = async () => {
         setErrorMessage(null);
         setSubmitting(true);
@@ -97,9 +94,6 @@ export default function SignInPage() {
         if (error) setErrorMessage(error.message ?? 'Invalid code');
     }, [mode, code, signIn, signUp]);
 
-    // Auto-submits once the code reaches full length, keyed by the code value
-    // itself (not `submitting`) so a failed attempt doesn't retry in a loop --
-    // it only fires again once the user actually changes the digits.
     const autoSubmittedCode = useRef<string | null>(null);
     useEffect(() => {
         if (
@@ -127,12 +121,11 @@ export default function SignInPage() {
                 >
                     <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
                         <View style={styles.container}>
-                            <Text style={styles.wordmark}>VANTAGE</Text>
                             <Text style={styles.title}>
                                 {pendingVerification
                                     ? 'Check your email'
                                     : mode === 'sign-in'
-                                      ? 'Welcome back'
+                                      ? 'Sign in to sync'
                                       : 'Create your account'}
                             </Text>
 
@@ -144,7 +137,9 @@ export default function SignInPage() {
                                     <TextInput
                                         style={styles.input}
                                         placeholder="Verification code"
-                                        placeholderTextColor={theme.text_tertiary}
+                                        placeholderTextColor={theme.ink2}
+                                        keyboardAppearance={theme.dark ? 'dark' : 'light'}
+                                        selectionColor={theme.ink}
                                         value={code}
                                         onChangeText={setCode}
                                         keyboardType="number-pad"
@@ -156,7 +151,9 @@ export default function SignInPage() {
                                 <TextInput
                                     style={styles.input}
                                     placeholder="Email"
-                                    placeholderTextColor={theme.text_tertiary}
+                                    placeholderTextColor={theme.ink2}
+                                    keyboardAppearance={theme.dark ? 'dark' : 'light'}
+                                    selectionColor={theme.ink}
                                     value={emailAddress}
                                     onChangeText={setEmailAddress}
                                     autoCapitalize="none"
@@ -167,50 +164,45 @@ export default function SignInPage() {
 
                             {errorMessage && <Text style={styles.error}>{errorMessage}</Text>}
 
-                            <TouchableOpacity
+                            <PillButton
+                                label={
+                                    submitting
+                                        ? 'One moment…'
+                                        : pendingVerification
+                                          ? 'Verify'
+                                          : 'Continue'
+                                }
+                                tone="ink"
+                                disabled={submitting}
                                 onPress={() => {
                                     haptics.light();
                                     (pendingVerification ? handleVerifyCode : handleSendCode)();
                                 }}
-                                activeOpacity={0.8}
-                                disabled={submitting}
-                                style={styles.submit_button}
-                            >
-                                <LinearGradient
-                                    colors={accentGradient(theme)}
-                                    start={{ x: 0, y: 0 }}
-                                    end={{ x: 1, y: 1 }}
-                                    style={styles.submit_gradient}
-                                >
-                                    {submitting ? (
-                                        <ActivityIndicator color={theme.on_accent} />
-                                    ) : (
-                                        <Text style={styles.submit_text}>
-                                            {pendingVerification ? 'Verify' : 'Continue'}
-                                        </Text>
-                                    )}
-                                </LinearGradient>
-                            </TouchableOpacity>
+                                style={styles.submit}
+                            />
 
                             {!pendingVerification && (
-                                <TouchableOpacity
+                                <PillButton
+                                    label={
+                                        mode === 'sign-in'
+                                            ? 'Create an account instead'
+                                            : 'I already have an account'
+                                    }
+                                    tone="panel"
                                     onPress={() => {
                                         haptics.selection();
                                         switchMode(mode === 'sign-in' ? 'sign-up' : 'sign-in');
                                     }}
-                                    style={styles.toggle}
-                                >
-                                    <Text style={styles.toggle_text}>
-                                        {mode === 'sign-in'
-                                            ? "Don't have an account? Sign up"
-                                            : 'Already have an account? Sign in'}
-                                    </Text>
-                                </TouchableOpacity>
+                                />
                             )}
 
-                            <TouchableOpacity onPress={handleSkip} style={styles.skip}>
+                            <Pressable
+                                onPress={handleSkip}
+                                accessibilityRole="button"
+                                style={styles.skip}
+                            >
                                 <Text style={styles.skip_text}>Skip for now</Text>
-                            </TouchableOpacity>
+                            </Pressable>
                         </View>
                     </TouchableWithoutFeedback>
                 </KeyboardAvoidingView>
@@ -223,7 +215,7 @@ const makeStyles = (theme: Theme) =>
     StyleSheet.create({
         theme: {
             flex: 1,
-            backgroundColor: theme.bg,
+            backgroundColor: theme.wall,
         },
         flex: {
             flex: 1,
@@ -231,85 +223,51 @@ const makeStyles = (theme: Theme) =>
         container: {
             flex: 1,
             justifyContent: 'center',
-            paddingHorizontal: 28,
-        },
-        wordmark: {
-            fontFamily: 'WorkSans-SemiBold',
-            fontSize: 13,
-            color: theme.accent,
-            letterSpacing: 3,
-            marginBottom: 16,
-        },
-        title: {
-            fontFamily: 'WorkSans-Bold',
-            color: theme.text,
-            fontSize: 32,
-            letterSpacing: -0.5,
-            marginBottom: 24,
-        },
-        subtitle: {
-            fontFamily: 'WorkSans-Light',
-            fontSize: 15,
-            color: theme.text_secondary,
-            marginBottom: 20,
-        },
-        input: {
-            backgroundColor: theme.surface,
-            borderWidth: 1,
-            borderColor: theme.border,
-            borderRadius: 12,
-            paddingHorizontal: 18,
-            paddingVertical: 16,
-            fontFamily: 'WorkSans-Regular',
-            fontSize: 15,
-            color: theme.text,
-            marginBottom: 12,
-        },
-        error: {
-            fontFamily: 'WorkSans-Regular',
-            fontSize: 13,
-            color: theme.danger,
-            marginBottom: 12,
-        },
-        submit_button: {
-            borderRadius: 16,
-            overflow: 'hidden',
-            marginTop: 8,
-        },
-        submit_gradient: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            paddingVertical: 18,
+            paddingHorizontal: 16,
             gap: 10,
         },
-        submit_text: {
-            fontFamily: 'WorkSans-SemiBold',
+        title: {
+            fontFamily: FONT.display,
+            color: theme.ink,
+            fontSize: 37,
+            lineHeight: 40,
+            letterSpacing: -0.4,
+            marginBottom: 10,
+        },
+        subtitle: {
+            fontFamily: FONT.body,
             fontSize: 17,
-            color: theme.on_accent,
+            lineHeight: 24,
+            color: theme.ink2,
+            marginBottom: 6,
         },
-        toggle: {
-            marginTop: 20,
-            alignItems: 'center',
-            justifyContent: 'center',
-            paddingVertical: 13,
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: theme.accent_border,
-            backgroundColor: theme.accent_soft,
+        input: {
+            backgroundColor: theme.panel,
+            borderRadius: 27,
+            minHeight: 54,
+            paddingHorizontal: 20,
+            fontFamily: FONT.medium,
+            fontSize: 17,
+            color: theme.ink,
         },
-        toggle_text: {
-            fontFamily: 'WorkSans-SemiBold',
+        error: {
+            fontFamily: FONT.medium,
             fontSize: 15,
-            color: theme.accent,
+            color: theme.danger,
+            paddingHorizontal: 20,
+        },
+        submit: {
+            minHeight: 54,
+            borderRadius: 27,
         },
         skip: {
-            marginTop: 14,
+            minHeight: 48,
             alignItems: 'center',
+            justifyContent: 'center',
         },
         skip_text: {
-            fontFamily: 'WorkSans-Regular',
-            fontSize: 13,
-            color: theme.text_tertiary,
+            fontFamily: FONT.medium,
+            fontSize: 16,
+            color: theme.ink2,
         },
     });

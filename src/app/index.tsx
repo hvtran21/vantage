@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { useAuth } from '@clerk/expo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { initializeDatabase } from '@/lib/database';
-import { useTheme, type Theme } from '@/components/Theme';
+import { FONT, useTheme, type Theme } from '@/components/Theme';
 
 const checkFirstLaunch = async () => {
     try {
@@ -25,12 +25,11 @@ export default function Main() {
     const theme = useTheme();
     const styles = useMemo(() => makeStyles(theme), [theme]);
     const [fontsLoaded] = useFonts({
-        'WorkSans-Regular': require('../assets/fonts/WorkSans/WorkSans-Regular.ttf'),
-        'WorkSans-Bold': require('../assets/fonts/WorkSans/WorkSans-Bold.ttf'),
-        'WorkSans-SemiBold': require('../assets/fonts/WorkSans/WorkSans-SemiBold.ttf'),
-        'WorkSans-Light': require('../assets/fonts/WorkSans/WorkSans-Light.ttf'),
-        'WorkSans-LightItalic': require('../assets/fonts/WorkSans/WorkSans-LightItalic.ttf'),
-        'WorkSans-ExtraLight': require('../assets/fonts/WorkSans/WorkSans-ExtraLight.ttf'),
+        [FONT.display]: require('../assets/fonts/Barlow/BarlowSemiCondensed-Bold.ttf'),
+        [FONT.headline]: require('../assets/fonts/Barlow/BarlowSemiCondensed-SemiBold.ttf'),
+        [FONT.body]: require('../assets/fonts/Barlow/Barlow-Regular.ttf'),
+        [FONT.medium]: require('../assets/fonts/Barlow/Barlow-Medium.ttf'),
+        [FONT.semibold]: require('../assets/fonts/Barlow/Barlow-SemiBold.ttf'),
     });
     const { isLoaded: authLoaded, isSignedIn } = useAuth();
 
@@ -55,7 +54,7 @@ export default function Main() {
 
     return (
         <View style={styles.container}>
-            <ActivityIndicator size="small" color={theme.accent} />
+            <ActivityIndicator size="small" color={theme.ink2} />
         </View>
     );
 }
@@ -64,7 +63,7 @@ const makeStyles = (theme: Theme) =>
     StyleSheet.create({
         container: {
             flex: 1,
-            backgroundColor: theme.bg,
+            backgroundColor: theme.wall,
             justifyContent: 'center',
             alignItems: 'center',
         },
