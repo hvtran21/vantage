@@ -10,8 +10,8 @@ import { isNew, newCutoff, type Visit } from '@/lib/visit';
 export const BASE_URL = resolveBaseUrl(process.env.EXPO_PUBLIC_BASE_URL, __DEV__);
 
 // Keeps articles that have no domain.
-const notBlocked = (row: string) =>
-    `NOT EXISTS (SELECT 1 FROM blocked_sources b WHERE b.source_domain = ${row}.source_domain)`;
+const notBlocked = (table: string) =>
+    `NOT EXISTS (SELECT 1 FROM blocked_sources b WHERE b.source_domain = ${table}.source_domain)`;
 const NOT_BLOCKED = notBlocked('articles');
 
 export type LocalCursor = { publishedAt: string; id: string };
@@ -65,8 +65,8 @@ export async function syncTopics(
     return true;
 }
 
-const inTopics = (row: string, count: number) =>
-    `EXISTS (SELECT 1 FROM article_topics t WHERE t.article_id = ${row}.id
+const inTopics = (table: string, count: number) =>
+    `EXISTS (SELECT 1 FROM article_topics t WHERE t.article_id = ${table}.id
              AND t.topic IN (${Array(count).fill('?').join(', ')}))`;
 
 export async function getNewInTopic(
