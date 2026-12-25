@@ -20,9 +20,7 @@ export type Story = {
     article_count: number;
     first_published_at: string;
     last_published_at: string;
-    /** The first report with a photo, in the same shape as a feed article. */
     article: Article;
-    /** Every article in the story the caller hasn't blocked, oldest first. */
     sources: StorySource[];
 };
 
@@ -30,14 +28,10 @@ export type ArticleStory = {
     cluster_id: string | null;
     source_count: number;
     article_count: number;
-    /** Whole feed rows, oldest first; each is cached as the story loads. */
     sources: Article[];
 };
 
-/**
- * Stories ranked by how many publishers covered them. Each lead article is
- * cached, so opening one works like any other card.
- */
+/** Stories ranked by publisher count, caching each lead article. */
 export async function fetchStories(options: {
     category?: string;
     hours?: number;
@@ -67,10 +61,6 @@ export async function fetchStories(options: {
     }
 }
 
-/**
- * Who else covered an article, fetched when the sources sheet opens. Looked up
- * by the article so nothing depends on a cached cluster id staying valid.
- */
 export async function fetchArticleStory(
     articleId: string,
     token?: string,
@@ -103,33 +93,33 @@ function parsePublishers(value: Article['story_sources']): StoryPublisher[] {
     }
 }
 
-/** Everyone covering an article's story, with the article's own publisher first. */
-export function storyPublishers(
+/** The story's other publishers, read from the article itself. */
+export function otherPublishers(
     article: Pick<Article, 'source' | 'source_domain' | 'story_sources'>,
 ): StoryPublisher[] {
-    const publishers = parsePublishers(article.story_sources);
-    const own = publishers.findIndex(
+    return parsePublishers(article.story_sources).filter(
         (p) =>
-            (article.source_domain && p.source_domain === article.source_domain) ||
-            p.source === article.source,
+            p.source !== article.source &&
+            !(article.source_domain && p.source_domain === article.source_domain),
     );
-    if (own <= 0) return publishers;
-    return [publishers[own], ...publishers.slice(0, own), ...publishers.slice(own + 1)];
 }
 
-/** "V" for The Verge, "9" for 9to5Mac. */
-export function initialOf(name: string): string {
-    const masthead = name.replace(/^the\s+/i, '').trim();
-    return masthead.charAt(0).toUpperCase() || '?';
+/** Each other outlet's first report in a fetched story, oldest first. */
+export function otherOutlets(sources: Article[], own: Article): Article[] {
+    const byOutlet = new Map<string, Article>();
+    for (const article of sources) {
+        const outlet = article.source ?? article.source_domain ?? article.id;
+        if (outlet === own.source) continue;
+        const seen = byOutlet.get(outlet);
+        if (!seen || Date.parse(article.published_at) < Date.parse(seen.published_at)) {
+            byOutlet.set(outlet, article);
+        }
+    }
+    return [...byOutlet.values()].sort(
+        (a, b) => Date.parse(a.published_at) - Date.parse(b.published_at),
+    );
 }
 
-/** "The Verge, MacRumors +1": two names, then how many more. */
-export function stackLabel(names: string[]): string {
-    const rest = names.length - 2;
-    return rest > 0 ? `${names[0]}, ${names[1]} +${rest}` : `${names[0]}, ${names[1]}`;
-}
-
-/** The same article with a just-blocked publisher gone from its story. */
 export function withoutPublisher<T extends Article>(article: T, domain: string): T {
     const publishers = parsePublishers(article.story_sources);
     const kept = publishers.filter((p) => p.source_domain !== domain);
@@ -137,11 +127,7 @@ export function withoutPublisher<T extends Article>(article: T, domain: string):
     return { ...article, story_sources: kept, source_count: kept.length || null };
 }
 
-/**
- * Drops blocked publishers from every cached story they're in, so chips stop
- * naming them before the next fetch recomputes stories on the server. One pass
- * for any number of domains, since syncs hand over the whole blocklist.
- */
+/** Removes these publishers from every cached story. */
 export async function forgetPublishers(domains: string[]): Promise<void> {
     if (domains.length === 0) return;
     const db = await getDb();

@@ -1,9 +1,9 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { extractDomain } from '@/lib/domain';
+import { FORMER_TOPICS, canonicalTopic } from '@/lib/topics';
 
 const DB_NAME = 'newsapp';
 
-// Shared so busy_timeout (per-connection, unlike WAL mode) is actually set everywhere.
 let dbPromise: Promise<SQLiteDatabase> | null = null;
 
 export function getDb(): Promise<SQLiteDatabase> {
@@ -17,12 +17,8 @@ export function getDb(): Promise<SQLiteDatabase> {
     return dbPromise;
 }
 
-// Versioned migrations, applied via PRAGMA user_version. v1 doesn't try to
-// patch old drifted schemas (e.g. missing `category`); wipe the cache instead.
 type Migration = { version: number; run: (db: SQLiteDatabase) => Promise<void> };
 
-// SQLite has no `ADD COLUMN IF NOT EXISTS`, so this is how a migration stays
-// re-runnable after a partial apply.
 async function addColumn(db: SQLiteDatabase, table: string, column: string, type: string) {
     const columns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`);
     if (columns.some((c) => c.name === column)) return;
@@ -74,9 +70,6 @@ const MIGRATIONS: Migration[] = [
                 );
             `);
 
-            // Rows cached before the column existed would otherwise be
-            // unblockable until they rotated out. SQLite has no regexp, so this
-            // can't be expressed in the SQL above.
             const rows = await db.getAllAsync<{ id: string; url: string | null }>(
                 'SELECT id, url FROM articles WHERE source_domain IS NULL',
             );
@@ -95,12 +88,7 @@ const MIGRATIONS: Migration[] = [
     {
         version: 3,
         run: async (db) => {
-            // No CHECK constraint: unlike the columns in the original CREATE
-            // TABLE, SQLite's ADD COLUMN doesn't reliably support adding one.
             await addColumn(db, 'articles', 'save_synced', 'INTEGER NOT NULL DEFAULT 1');
-            // Anything already saved predates server sync entirely -- treat it as
-            // pending so the next sync pushes it up instead of it looking synced
-            // and never leaving the device.
             await db.execAsync('UPDATE articles SET save_synced = 0 WHERE saved = 1');
         },
     },
@@ -127,6 +115,37 @@ const MIGRATIONS: Migration[] = [
         version: 6,
         run: (db) => addColumn(db, 'articles', 'story_sources', 'TEXT'),
     },
+    {
+        version: 7,
+        run: async (db) => {
+            for (const former of FORMER_TOPICS) {
+                await db.runAsync('UPDATE articles SET genre = ? WHERE genre = ?', [
+                    canonicalTopic(former),
+                    former,
+                ]);
+            }
+        },
+    },
+    {
+        version: 8,
+        run: async (db) => {
+            await db.execAsync(`
+                CREATE TABLE IF NOT EXISTS article_topics (
+                    topic TEXT NOT NULL,
+                    article_id TEXT NOT NULL,
+                    PRIMARY KEY (topic, article_id)
+                ) WITHOUT ROWID;
+                CREATE INDEX IF NOT EXISTS idx_article_topics_article
+                    ON article_topics(article_id);
+                CREATE TRIGGER IF NOT EXISTS article_topics_cleanup
+                    AFTER DELETE ON articles
+                    BEGIN DELETE FROM article_topics WHERE article_id = OLD.id; END;
+                INSERT OR IGNORE INTO article_topics (topic, article_id)
+                    SELECT genre, id FROM articles WHERE genre IS NOT NULL;
+            `);
+            await addColumn(db, 'articles', 'cached_at', 'TEXT');
+        },
+    },
 ];
 
 async function getUserVersion(db: SQLiteDatabase): Promise<number> {
@@ -135,7 +154,6 @@ async function getUserVersion(db: SQLiteDatabase): Promise<number> {
 }
 
 async function migrate(db: SQLiteDatabase) {
-    // journal_mode can't run inside a transaction.
     await db.execAsync('PRAGMA journal_mode = WAL;');
 
     const currentVersion = await getUserVersion(db);
@@ -144,26 +162,15 @@ async function migrate(db: SQLiteDatabase) {
     );
 
     for (const migration of pending) {
-        // The version bump commits with the migration's own work. Bumping
-        // afterwards meant an interrupted run left the schema half-applied with
-        // the old version still recorded, and the retry then failed forever.
         await db.withTransactionAsync(async () => {
             await migration.run(db);
-            // PRAGMA takes no bound params; the version comes from the static
-            // array above, not from user input.
             await db.execAsync(`PRAGMA user_version = ${migration.version}`);
         });
         console.log(`[db] applied migration ${migration.version}`);
     }
 }
 
-/**
- * Opens the database and brings the schema up to date, exactly once.
- *
- * Migrations live inside this promise rather than in a separate exported step so
- * no caller can reach a table before it exists -- the root PrincipalSync effect
- * used to race the screen that called the old initializeDatabase().
- */
+/** Opens the database and migrates it, once. */
 export function initializeDatabase(): Promise<SQLiteDatabase> {
     return getDb();
 }

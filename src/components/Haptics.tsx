@@ -15,13 +15,9 @@ const STORAGE_KEY = 'hapticsEnabled';
 type HapticsApi = {
     enabled: boolean;
     setEnabled: (next: boolean) => void;
-    /** Light bump -- taps that just navigate or open something (a card, a row). */
     light: () => void;
-    /** Firmer bump -- a toggle with real weight to it (save/unsave). */
     medium: () => void;
-    /** Discrete tick -- picking one of several options (a chip, a segmented control). */
     selection: () => void;
-    /** A more serious action (block, report). */
     warning: () => void;
 };
 
@@ -49,8 +45,6 @@ export function HapticsProvider({ children }: { children: ReactNode }) {
         AsyncStorage.setItem(STORAGE_KEY, String(next)).catch(() => {});
     }, []);
 
-    // Fire-and-forget: a missing vibration motor or a denied OS permission
-    // should never throw into whatever onPress triggered it.
     const fire = useCallback(
         (run: () => Promise<void>) => {
             if (!enabled) return;

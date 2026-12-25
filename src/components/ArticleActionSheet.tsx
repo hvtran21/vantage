@@ -12,7 +12,6 @@ import {
     View,
     Text,
     StyleSheet,
-    TouchableOpacity,
     Pressable,
     BackHandler,
     Platform,
@@ -46,7 +45,7 @@ import { domainForArticle } from '@/lib/domain';
 import { blockSource, reportSource } from '@/lib/sources';
 import { markArticleRead, markArticleUnread } from '@/lib/readState';
 import { shareArticle, shareIcon } from '@/lib/share';
-import { useTheme, type Theme } from '@/components/Theme';
+import { FONT, useTheme, type Theme } from '@/components/Theme';
 import { useMotion } from '@/components/Motion';
 import { useHaptics } from '@/components/Haptics';
 import { scaleMs, scaleSpring } from '@/lib/motion';
@@ -56,7 +55,6 @@ const GAP = 8;
 const MARGIN = 12;
 const POP = { damping: 20, stiffness: 300, mass: 0.5 };
 
-/** Where the ellipsis that opened the menu actually sits, from measureInWindow. */
 export type AnchorRect = { x: number; y: number; width: number; height: number };
 
 export type ActionSheetRequest = {
@@ -65,9 +63,7 @@ export type ActionSheetRequest = {
     anchor: AnchorRect;
     onToggleSave: (next: boolean) => void;
     onOpenInBrowser: () => void;
-    /** Lets the calling list drop the publisher's rows without a reload. */
     onBlocked?: (domain: string) => void;
-    /** The sheet owns the SQLite write; the list just mirrors the outcome. */
     onReadChange?: (id: string, readAt: string | null) => void;
 };
 
@@ -88,41 +84,29 @@ interface ActionRowProps {
     icon: IconProp;
     label: string;
     onPress: () => void;
-    tone?: 'default' | 'active' | 'danger';
+    tone?: 'default' | 'danger';
 }
 
 function ActionRow({ icon, label, onPress, tone = 'default' }: ActionRowProps) {
     const theme = useTheme();
     const styles = useMemo(() => makeStyles(theme), [theme]);
-    const color = tone === 'danger' ? theme.danger : tone === 'active' ? theme.accent : theme.text;
+    const color = tone === 'danger' ? theme.danger : theme.ink;
     return (
-        <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.6}>
-            <View
-                style={[
-                    styles.icon_chip,
-                    tone === 'active' && styles.icon_chip_active,
-                    tone === 'danger' && styles.icon_chip_danger,
-                ]}
-            >
-                <FontAwesomeIcon icon={icon} size={14} color={color} />
-            </View>
+        <Pressable
+            style={(state) => [styles.row, state.pressed && styles.row_pressed]}
+            onPress={onPress}
+            accessibilityRole="menuitem"
+        >
+            <FontAwesomeIcon icon={icon} size={16} color={color} />
             <Text style={[styles.row_label, { color }]}>{label}</Text>
-        </TouchableOpacity>
+        </Pressable>
     );
 }
 
 type Position = { top: number; left: number };
 
-// The floating tab bar (app/(tabs)/_layout.tsx) sits at `bottom: insets.bottom
-// + 16` and is 72 tall -- a menu opening downward near the last visible card
-// needs to clear that too, not just the safe-area inset.
-const TAB_BAR_ZONE = 16 + 72;
+const TAB_BAR_ZONE = 56;
 
-/**
- * Right-aligns to the ellipsis by default (it sits at a card's top-right or in
- * a header row) and flips to open upward when there isn't room below -- a card
- * near the bottom of the feed would otherwise push the menu under the tab bar.
- */
 function computePosition(
     anchor: AnchorRect,
     menuHeight: number,
@@ -130,12 +114,6 @@ function computePosition(
     screenWidth: number,
     screenHeight: number,
 ): Position {
-    // On Android, measureInWindow reports y within the safe-content area
-    // (below the status bar), but this overlay positions itself from the true
-    // top of the screen -- without adding the inset back, the popover renders
-    // a whole status-bar-height too high. iOS's measureInWindow is already
-    // relative to the true screen top, so adding it there double-counts the
-    // inset and pushes the popover too far down instead.
     const anchorTop = anchor.y + (Platform.OS === 'android' ? insets.top : 0);
 
     let left = anchor.x + anchor.width - POPOVER_WIDTH;
@@ -146,21 +124,11 @@ function computePosition(
     const opensUpward = spaceBelow < menuHeight;
     const top = opensUpward ? anchorTop - GAP - menuHeight : anchorTop + anchor.height + GAP;
 
-    // Clamped both ways: a menu taller than the space it opened into (either
-    // direction) would otherwise spill past the opposite edge of the screen.
     const minTop = insets.top + MARGIN;
     const maxTop = Math.max(screenHeight - bottomObstruction - menuHeight, minTop);
     return { top: Math.min(Math.max(top, minTop), maxTop), left };
 }
 
-// Hosted at the root rather than in a react-native Modal: Modal builds a native
-// Dialog window on Android, which measured ~470ms from tap to visible no matter
-// what animationType was set to.
-//
-// Anchored to the ellipsis that opened it (a small popover that pops in near the
-// tap point) rather than a full-screen sheet rising from the bottom -- the
-// distance a bottom sheet travels reads as a much bigger event than "show me
-// three actions for this one article."
 export function ActionSheetProvider({ children }: { children: ReactNode }) {
     const [request, setRequest] = useState<ActionSheetRequest | null>(null);
     const [saved, setSaved] = useState(false);
@@ -186,9 +154,6 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
     const close = useCallback(() => {
         if (closing.current) return;
         closing.current = true;
-        // 120ms (or 60ms at "Snappy") was technically animating but too fast to
-        // read as a fade rather than a snap -- this is long enough to actually
-        // see, short enough to still feel responsive.
         progress.value = withTiming(0, { duration: scaleMs(scale, 200) }, (finished) => {
             if (finished) runOnJS(clear)();
         });
@@ -208,7 +173,6 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
 
     const api = useMemo<ActionSheetApi>(() => ({ open, close }), [open, close]);
 
-    // Modal gave us onRequestClose for free; an overlay has to claim back itself.
     useEffect(() => {
         if (!request) return;
         const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -218,8 +182,6 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
         return () => sub.remove();
     }, [request, close]);
 
-    // Fires once the invisible measuring pass below reports the menu's real
-    // height, which is what decides whether it opens above or below the anchor.
     const onMeasured = useCallback(
         (event: LayoutChangeEvent) => {
             if (!request) return;
@@ -243,16 +205,12 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
     }));
 
     const article = request?.article;
-    // Naming the publisher makes it obvious the action is about the source, not
-    // this one article.
     const domain = article ? domainForArticle(article) : null;
 
     const handleBlock = useCallback(
         (target: string) => {
             const notify = request?.onBlocked;
             (async () => {
-                // Signed in, the block belongs to the account, so it has to carry
-                // the token rather than falling back to the device id.
                 const token = isSignedIn ? await getToken() : null;
                 await blockSource(target, token);
                 notify?.(target);
@@ -297,7 +255,6 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
                 <ActionRow
                     icon={saved ? faBookmarkSolid : faBookmarkOutline}
                     label={saved ? 'Unsave' : 'Save'}
-                    tone={saved ? 'active' : 'default'}
                     onPress={() => {
                         haptics.medium();
                         const next = !saved;
@@ -311,7 +268,6 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
                     label="Open in browser"
                     onPress={() => {
                         haptics.light();
-                        // Handing off to the browser counts as reading it.
                         if (!read) handleToggleRead(request.article, true);
                         request.onOpenInBrowser();
                         close();
@@ -374,8 +330,6 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
                 {children}
 
                 {request && !position && (
-                    // Invisible: only here to learn the menu's real height before
-                    // computing where it should sit and animating it in.
                     <View
                         style={[styles.popover, styles.measuring, { width: POPOVER_WIDTH }]}
                         onLayout={onMeasured}
@@ -411,13 +365,14 @@ const makeStyles = (theme: Theme) =>
         },
         popover: {
             position: 'absolute',
-            backgroundColor: theme.elevated,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: theme.border,
+            backgroundColor: theme.dark ? theme.fill : theme.panel,
+            borderRadius: 22,
             paddingVertical: 6,
-            overflow: 'hidden',
-            ...(theme.card_shadow ?? {}),
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 8 },
+            shadowOpacity: theme.menu_shadow,
+            shadowRadius: 24,
+            elevation: 10,
         },
         measuring: {
             top: 0,
@@ -426,36 +381,26 @@ const makeStyles = (theme: Theme) =>
         },
         divider: {
             height: StyleSheet.hairlineWidth,
-            backgroundColor: theme.border,
+            marginHorizontal: 18,
+            backgroundColor: theme.ink2,
+            opacity: 0.4,
         },
         group: {
-            paddingVertical: 4,
-            paddingHorizontal: 8,
+            paddingVertical: 2,
         },
         row: {
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 12,
-            paddingVertical: 9,
-            paddingHorizontal: 8,
+            gap: 14,
+            minHeight: 46,
+            paddingHorizontal: 18,
         },
-        icon_chip: {
-            width: 28,
-            height: 28,
-            borderRadius: 9,
-            backgroundColor: theme.surface,
-            justifyContent: 'center',
-            alignItems: 'center',
-        },
-        icon_chip_active: {
-            backgroundColor: theme.accent_soft,
-        },
-        icon_chip_danger: {
-            backgroundColor: theme.danger_soft,
+        row_pressed: {
+            opacity: 0.6,
         },
         row_label: {
-            fontFamily: 'WorkSans-Regular',
-            fontSize: 15,
+            fontFamily: FONT.medium,
+            fontSize: 16,
             flexShrink: 1,
         },
     });
