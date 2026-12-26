@@ -9,6 +9,7 @@ import {
     Text,
     View,
 } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GestureDetector, ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { router, useFocusEffect } from 'expo-router';
@@ -27,6 +28,7 @@ import { ago, agoPhrase, sinceLabel, type Visit } from '@/lib/visit';
 import { beginVisit, currentVisit, endVisit, markSynced } from '@/lib/visitStore';
 import { useHaptics } from '@/components/Haptics';
 import { useMotion } from '@/components/Motion';
+import { QuietTopics } from '@/components/QuietTopics';
 import { StoryRow, type StoryPatch } from '@/components/StoryRow';
 import { useSwipeTabGesture } from '@/components/SwipeTabs';
 import { FONT, useTheme } from '@/components/Theme';
@@ -35,6 +37,7 @@ import {
     GUTTER,
     Notice,
     PANEL_RADIUS,
+    Panel,
     PillButton,
     ScreenTitle,
     SectionTitle,
@@ -43,8 +46,6 @@ import {
 
 const ROWS = 3;
 const STALE_MS = 5 * 60 * 1000;
-
-const HEADER_HEIGHT = 60;
 
 type Section = { topic: Topic; count: number; stories: Article[] };
 type Leads = { since: string; ids: Partial<Record<Topic, string>> };
@@ -214,6 +215,7 @@ export default function TodayScreen() {
 
     const total = sections.reduce((sum, section) => sum + section.count, 0);
     const active = sections.filter((section) => section.count > 0);
+    const quiet = sections.filter((section) => section.count === 0);
     const waiting = !visit || (syncing && total === 0);
     const stranded = !waiting && offline !== null && total === 0;
     const label = visit ? sinceLabel(visit) : '';
@@ -252,49 +254,40 @@ export default function TodayScreen() {
             />,
         );
     } else {
-        for (const { topic, count, stories } of sections) {
-            const empty = stories.length === 0;
-            if (empty && !following) continue;
-            if (!empty) sticky.push(children.length);
+        for (const { topic, count, stories } of active) {
+            sticky.push(children.length);
             children.push(
                 <View
                     key={`${topic}-header`}
-                    style={[
-                        styles.header_wall,
-                        { backgroundColor: theme.wall },
-                        empty && styles.header_alone,
-                    ]}
+                    onLayout={(event) => {
+                        sectionY.current[topic] = event.nativeEvent.layout.y;
+                    }}
+                    style={{ backgroundColor: theme.wall }}
                 >
                     <Pressable
                         onPress={() => openTopic(topic)}
                         accessibilityRole="button"
-                        accessibilityLabel={`${topic}, ${count > 0 ? `${count} new` : 'nothing new'}`}
-                        style={[
-                            styles.header,
-                            { backgroundColor: theme.panel },
-                            empty && styles.header_round,
-                        ]}
+                        accessibilityLabel={`${topic}, ${count} new`}
+                        style={styles.header}
                     >
-                        <Swatch topic={topic} />
-                        <Text style={[styles.header_name, { color: theme.ink }]} numberOfLines={1}>
+                        <Swatch topic={topic} size={36} />
+                        <Text
+                            style={[styles.header_name, { color: theme.ink }]}
+                            adjustsFontSizeToFit
+                            numberOfLines={topic.includes(' ') ? 2 : 1}
+                        >
                             {topic}
                         </Text>
                         <Text style={[styles.header_count, { color: theme.ink2 }]}>
-                            {count > 0 ? `${count} new` : 'Nothing new'}
+                            {`${count} new`}
                         </Text>
                     </Pressable>
+                    <PinnedCorners />
                 </View>,
             );
-            if (empty) continue;
             const left = count - stories.length;
             children.push(
-                <View
-                    key={`${topic}-body`}
-                    onLayout={(event) => {
-                        sectionY.current[topic] = event.nativeEvent.layout.y - HEADER_HEIGHT;
-                    }}
-                    style={[styles.body, { backgroundColor: theme.panel }]}
-                >
+                <Panel key={`${topic}-body`} style={styles.body}>
                     {stories.map((story, index) => (
                         <StoryRow
                             key={story.id}
@@ -311,7 +304,16 @@ export default function TodayScreen() {
                             style={styles.more}
                         />
                     )}
-                </View>,
+                </Panel>,
+            );
+        }
+        if (following && active.length > 0 && quiet.length > 0) {
+            children.push(
+                <QuietTopics
+                    key="quiet"
+                    topics={quiet.map((section) => section.topic)}
+                    onOpenTopic={openTopic}
+                />,
             );
         }
     }
@@ -365,6 +367,22 @@ export default function TodayScreen() {
                 </ScrollView>
             </SafeAreaView>
         </GestureDetector>
+    );
+}
+
+/** Keeps the panel under a pinned header looking rounded as it scrolls away. */
+function PinnedCorners() {
+    const theme = useTheme();
+    const corner = `M0 0H${PANEL_RADIUS}A${PANEL_RADIUS} ${PANEL_RADIUS} 0 0 0 0 ${PANEL_RADIUS}Z`;
+    return (
+        <View style={styles.corners} pointerEvents="none">
+            <Svg width={PANEL_RADIUS} height={PANEL_RADIUS}>
+                <Path d={corner} fill={theme.wall} />
+            </Svg>
+            <Svg width={PANEL_RADIUS} height={PANEL_RADIUS} style={styles.mirrored}>
+                <Path d={corner} fill={theme.wall} />
+            </Svg>
+        </View>
     );
 }
 
@@ -433,7 +451,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         gap: 6,
         paddingHorizontal: GUTTER,
-        paddingBottom: 10,
+        paddingBottom: 18,
     },
     cell: {
         minWidth: 84,
@@ -460,40 +478,39 @@ const styles = StyleSheet.create({
         fontFamily: FONT.headline,
         fontSize: 15,
     },
-    header_wall: {
-        paddingHorizontal: GUTTER,
-    },
-    header_alone: {
-        marginBottom: 10,
-    },
     header: {
-        height: HEADER_HEIGHT,
-        borderTopLeftRadius: PANEL_RADIUS,
-        borderTopRightRadius: PANEL_RADIUS,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 11,
+        gap: 13,
         paddingHorizontal: 16,
-    },
-    header_round: {
-        borderRadius: PANEL_RADIUS,
+        paddingTop: 8,
+        paddingBottom: 12,
     },
     header_name: {
         flex: 1,
         fontFamily: FONT.display,
-        fontSize: 26,
-        letterSpacing: -0.2,
+        fontSize: 30,
+        lineHeight: 33,
+        letterSpacing: -0.3,
     },
     header_count: {
         fontFamily: FONT.headline,
-        fontSize: 16,
+        fontSize: 17,
+    },
+    corners: {
+        position: 'absolute',
+        top: '100%',
+        left: GUTTER,
+        right: GUTTER,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+    },
+    mirrored: {
+        transform: [{ scaleX: -1 }],
     },
     body: {
-        marginHorizontal: GUTTER,
-        marginBottom: 10,
-        borderBottomLeftRadius: PANEL_RADIUS,
-        borderBottomRightRadius: PANEL_RADIUS,
-        paddingBottom: GUTTER,
+        marginBottom: 18,
+        paddingVertical: GUTTER,
     },
     more: {
         marginHorizontal: GUTTER,

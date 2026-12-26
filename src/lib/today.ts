@@ -13,6 +13,9 @@ export async function todayTopics(): Promise<{ topics: readonly Topic[]; followi
     return { topics: following ? interests : TOPICS, following };
 }
 
+export const quietLabel = (topics: readonly Topic[]) =>
+    `Nothing new in ${topics.length === 1 ? topics[0] : `${topics.length} topics`}`;
+
 /** What's new in each topic, counting each story once. */
 export async function newByTopic(
     topics: readonly Topic[],

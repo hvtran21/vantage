@@ -320,8 +320,8 @@ const styles = StyleSheet.create({
     },
     lead_title: {
         fontFamily: FONT.display,
-        fontSize: 28,
-        lineHeight: 31,
+        fontSize: 26,
+        lineHeight: 29,
         letterSpacing: -0.3,
     },
     row: {
