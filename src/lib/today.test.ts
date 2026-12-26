@@ -7,7 +7,7 @@ import { nextVisit, type Visit } from './visit.ts';
 const { getDb } = await import('./database.ts');
 const services = await import('./services.ts');
 const { saveArticle, syncSavedArticles, unsaveArticle } = await import('./savedArticles.ts');
-const { newByTopic } = await import('./today.ts');
+const { newByTopic, quietLabel } = await import('./today.ts');
 
 const HOUR = 60 * 60 * 1000;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -63,6 +63,11 @@ test('a topic counts the same however its stories were first cached', async () =
 
     assert.deepEqual(await counts(['Google'], visit), { Google: ['x', 'y'] });
     assert.deepEqual(await counts(['Amazon', 'Google'], visit), { Amazon: ['x'], Google: ['y'] });
+});
+
+test('one quiet topic is named, and several are counted', () => {
+    assert.equal(quietLabel(['Google']), 'Nothing new in Google');
+    assert.equal(quietLabel(['Google', 'Robotics']), 'Nothing new in 2 topics');
 });
 
 test('deleting a story takes its topics with it', async () => {
