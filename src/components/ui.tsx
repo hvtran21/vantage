@@ -66,20 +66,22 @@ export function Panel({ children, style }: { children: ReactNode; style?: StyleP
     return <View style={[styles.panel, { backgroundColor: theme.panel }, style]}>{children}</View>;
 }
 
-/** The line between two stories. */
-export function Divider() {
+/** The line between two stories. Keeps its space when hidden. */
+export function Divider({ hidden = false }: { hidden?: boolean }) {
     const theme = useTheme();
-    return <View style={[styles.divider, { backgroundColor: theme.divider }]} />;
+    return <View style={[styles.divider, !hidden && { backgroundColor: theme.divider }]} />;
 }
 
 /** One row of a long list, drawn as a slice of a single panel. */
 export function PanelSlice({
     first,
     last,
+    hideDivider,
     children,
 }: {
     first: boolean;
     last: boolean;
+    hideDivider: boolean;
     children: ReactNode;
 }) {
     const theme = useTheme();
@@ -92,7 +94,7 @@ export function PanelSlice({
                 last && styles.slice_last,
             ]}
         >
-            {!first && <Divider />}
+            {!first && <Divider hidden={hideDivider} />}
             {children}
         </View>
     );

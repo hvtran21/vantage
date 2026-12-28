@@ -9,11 +9,20 @@ import { withoutPublisher } from '@/lib/stories';
 import { isNew, type Visit } from '@/lib/visit';
 import { StoryRow, type StoryPatch } from '@/components/StoryRow';
 import { FONT, useTheme } from '@/components/Theme';
+import { useOpenStory } from '@/components/useOpenStory';
 import { GUTTER, Notice, PanelSlice, PillButton, SectionTitle } from '@/components/ui';
 
 type Item =
     | { type: 'heading'; key: string; text: string }
-    | { type: 'story'; key: string; story: Article; lead: boolean; first: boolean; last: boolean };
+    | {
+          type: 'story';
+          key: string;
+          story: Article;
+          lead: boolean;
+          first: boolean;
+          last: boolean;
+          above?: string;
+      };
 
 type StoryListProps = {
     createFeed: (refresh: boolean) => Feed;
@@ -41,6 +50,7 @@ export function StoryList({
     const [stalled, setStalled] = useState(false);
     const feed = useRef<Feed | null>(null);
     const busy = useRef(false);
+    const { openId, snapId, toggle, beside, listRef, onScroll } = useOpenStory<FlatList>();
 
     const loadNext = useCallback(async (from: Feed, reset: boolean) => {
         busy.current = true;
@@ -113,6 +123,8 @@ export function StoryList({
 
     return (
         <FlatList
+            ref={listRef}
+            onScroll={onScroll}
             data={toItems(stories, visit, leads)}
             keyExtractor={(item) => item.key}
             showsVerticalScrollIndicator={false}
@@ -131,11 +143,18 @@ export function StoryList({
                 item.type === 'heading' ? (
                     <SectionTitle>{item.text}</SectionTitle>
                 ) : (
-                    <PanelSlice first={item.first} last={item.last}>
+                    <PanelSlice
+                        first={item.first}
+                        last={item.last}
+                        hideDivider={beside(item.key, item.above)}
+                    >
                         <StoryRow
                             article={item.story}
                             lead={item.lead}
                             showTopic={showTopic}
+                            open={openId === item.key}
+                            snap={snapId === item.key}
+                            onToggle={toggle}
                             onPatch={onPatch}
                             onBlocked={onBlocked}
                         />
@@ -194,17 +213,23 @@ function toItems(stories: Article[], visit: Visit | null, leads: boolean): Item[
     const fresh = visit ? stories.filter((story) => isNew(story, visit)) : [];
     const rest = stories.filter((story) => !fresh.includes(story));
     const groups = [fresh, rest].filter((group) => group.length > 0);
-    return groups.flatMap((group, groupIndex) => [
-        ...(groupIndex > 0 ? [{ type: 'heading' as const, key: 'earlier', text: 'Earlier' }] : []),
-        ...group.map((story, index) => ({
-            type: 'story' as const,
-            key: story.id,
-            story,
-            lead: leads && groupIndex === 0 && index === 0 && Boolean(story.url_to_image),
-            first: index === 0,
-            last: index === group.length - 1,
-        })),
-    ]);
+    return groups.flatMap((group, groupIndex) => {
+        const hasLead = leads && groupIndex === 0 && Boolean(group[0].url_to_image);
+        return [
+            ...(groupIndex > 0
+                ? [{ type: 'heading' as const, key: 'earlier', text: 'Earlier' }]
+                : []),
+            ...group.map((story, index) => ({
+                type: 'story' as const,
+                key: story.id,
+                story,
+                lead: hasLead && index === 0,
+                first: index === 0,
+                last: index === group.length - 1,
+                above: hasLead && index === 1 ? undefined : group[index - 1]?.id,
+            })),
+        ];
+    });
 }
 
 const styles = StyleSheet.create({

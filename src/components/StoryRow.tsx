@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type ElementRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, { interpolateColor, useAnimatedStyle } from 'react-native-reanimated';
@@ -32,6 +32,9 @@ type StoryRowProps = {
     article: Article;
     lead?: boolean;
     showTopic?: boolean;
+    open: boolean;
+    snap: boolean;
+    onToggle: (id: string, row: RefObject<View | null>) => void;
     onPatch: (id: string, patch: StoryPatch) => void;
     onBlocked: (domain: string) => void;
 };
@@ -40,6 +43,9 @@ function StoryRowView({
     article,
     lead = false,
     showTopic = false,
+    open,
+    snap,
+    onToggle,
     onPatch,
     onBlocked,
 }: StoryRowProps) {
@@ -48,11 +54,10 @@ function StoryRowView({
     const { scale } = useMotion();
     const getToken = useToken();
     const actionSheet = useActionSheet();
-    const rowRef = useRef<ElementRef<typeof View>>(null);
-    const [open, setOpen] = useState(false);
+    const rowRef = useRef<View>(null);
     const [imageFailed, setImageFailed] = useState(false);
     const [others, setOthers] = useState<Article[]>([]);
-    const progress = useProgress(open, 220);
+    const progress = useProgress(open, snap ? 0 : 220);
 
     const { id } = article;
     const saved = article.saved === 1;
@@ -187,10 +192,9 @@ function StoryRowView({
                 onPress={() => {
                     haptics.light();
                     Keyboard.dismiss();
-                    setOpen((was) => !was);
+                    onToggle(id, rowRef);
                 }}
                 onLongPress={() => openMenu(rowRef.current, true)}
-                style={(state) => state.pressed && styles.pressed}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: open }}
                 accessibilityLabel={[
