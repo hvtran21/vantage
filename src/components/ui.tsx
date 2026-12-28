@@ -66,6 +66,12 @@ export function Panel({ children, style }: { children: ReactNode; style?: StyleP
     return <View style={[styles.panel, { backgroundColor: theme.panel }, style]}>{children}</View>;
 }
 
+/** The line between two stories. */
+export function Divider() {
+    const theme = useTheme();
+    return <View style={[styles.divider, { backgroundColor: theme.divider }]} />;
+}
+
 /** One row of a long list, drawn as a slice of a single panel. */
 export function PanelSlice({
     first,
@@ -86,6 +92,7 @@ export function PanelSlice({
                 last && styles.slice_last,
             ]}
         >
+            {!first && <Divider />}
             {children}
         </View>
     );
@@ -330,6 +337,10 @@ const styles = StyleSheet.create({
         marginHorizontal: GUTTER,
         marginBottom: 10,
         overflow: 'hidden',
+    },
+    divider: {
+        height: 1,
+        marginHorizontal: 16,
     },
     slice: {
         marginHorizontal: GUTTER,

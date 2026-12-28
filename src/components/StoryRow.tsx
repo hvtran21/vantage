@@ -154,6 +154,7 @@ function StoryRowView({
                     lead ? styles.lead_title : styles.row_title,
                     { color: dim ? theme.ink2 : theme.ink },
                 ]}
+                numberOfLines={open ? undefined : lead ? 4 : 3}
             >
                 {article.title}
             </Text>
@@ -332,7 +333,7 @@ const styles = StyleSheet.create({
     row_top: {
         flexDirection: 'row',
         gap: 14,
-        paddingVertical: 11,
+        paddingVertical: 14,
     },
     row_text: {
         flex: 1,

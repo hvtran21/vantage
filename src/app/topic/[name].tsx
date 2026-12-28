@@ -139,7 +139,6 @@ const styles = StyleSheet.create({
     name: {
         fontFamily: FONT.display,
         fontSize: 32,
-        lineHeight: 35,
         letterSpacing: -0.4,
     },
     count: {

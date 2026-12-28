@@ -484,7 +484,6 @@ const styles = StyleSheet.create({
     tile_name: {
         fontFamily: FONT.display,
         fontSize: 19,
-        lineHeight: 23,
     },
     tile_toggle: {
         position: 'absolute',
