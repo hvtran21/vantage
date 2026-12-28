@@ -38,16 +38,140 @@ const MOTION_OPTIONS: { value: MotionPreference; label: string }[] = [
     { value: 'off', label: 'Off' },
 ];
 
-function Row({ label, detail, control }: { label: string; detail?: string; control?: ReactNode }) {
+export default function SettingsScreen() {
     const theme = useTheme();
+    const haptics = useHaptics();
+    const { user } = useUser();
+    const { signOut, getToken } = useAuth();
+    const swipeGesture = useSwipeTabGesture('settings');
+    const [deleting, setDeleting] = useState(false);
+    const deletingRef = useRef(false);
+    const [accountKey, setAccountKey] = useState(0);
+
+    const handleSignOut = async () => {
+        haptics.light();
+        await signOut();
+        await AsyncStorage.removeItem('skippedAuth');
+        router.replace('/sign-in');
+    };
+
+    const handleConfirmDeleteAccount = async () => {
+        if (deletingRef.current) return;
+        deletingRef.current = true;
+        haptics.warning();
+        setDeleting(true);
+        try {
+            const token = await getToken().catch(() => null);
+            const outcome = token ? await deleteAccount(token) : 'failed';
+            if (outcome === 'deleted') {
+                try {
+                    await signOut();
+                } catch (error) {
+                    console.warn('[settings] sign-out after account deletion failed:', error);
+                }
+                await AsyncStorage.removeItem('skippedAuth');
+                router.replace('/sign-in');
+                return;
+            }
+            if (outcome === 'partial') {
+                Alert.alert(
+                    "Couldn't close account",
+                    "Your data was removed, but your account couldn't be closed. Please try again.",
+                );
+                try {
+                    await clearLocalInterests();
+                    await clearLocalBlocklist();
+                    await clearLocalSavedArticles();
+                } catch (error) {
+                    console.warn('[settings] local clear after partial deletion failed:', error);
+                }
+                setAccountKey((key) => key + 1);
+                return;
+            }
+            Alert.alert(
+                "Couldn't delete account",
+                'Your account is still active. Please try again.',
+            );
+        } finally {
+            deletingRef.current = false;
+            setDeleting(false);
+        }
+    };
+
+    const handleDeleteAccount = () => {
+        haptics.light();
+        Alert.alert(
+            'Delete account?',
+            "This permanently deletes your account and everything synced to it: saved articles, blocked sources, reports, and interests. It can't be undone. You can keep using the app signed out.",
+            [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Delete', style: 'destructive', onPress: handleConfirmDeleteAccount },
+            ],
+        );
+    };
+
+    const email = user?.primaryEmailAddress?.emailAddress ?? '';
+
     return (
-        <View style={styles.row}>
-            <View style={styles.row_text}>
-                <Text style={[styles.label, { color: theme.ink }]}>{label}</Text>
-                {detail && <Text style={[styles.detail, { color: theme.ink2 }]}>{detail}</Text>}
-            </View>
-            {control}
-        </View>
+        <GestureDetector gesture={swipeGesture}>
+            <SafeAreaView
+                style={[styles.screen, { backgroundColor: theme.wall }]}
+                edges={['top', 'left', 'right']}
+            >
+                <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={styles.content}
+                >
+                    <ScreenTitle title="Settings" />
+
+                    {!user && (
+                        <Panel>
+                            <Row
+                                label="Sign in to sync"
+                                detail="Keep your topics and saved stories on every device."
+                            />
+                            <PillButton
+                                label="Sign in"
+                                tone="ink"
+                                onPress={() => {
+                                    haptics.light();
+                                    router.push('/sign-in');
+                                }}
+                                style={styles.wide}
+                            />
+                        </Panel>
+                    )}
+
+                    <Look />
+                    <Reading />
+                    <BlockedOutlets key={accountKey} />
+
+                    {user && (
+                        <Panel>
+                            <Row
+                                label={user.fullName || email || 'Signed in'}
+                                detail={user.fullName ? email : 'Your topics and saves are synced.'}
+                            />
+                            <View style={styles.account}>
+                                <PillButton
+                                    label="Sign out"
+                                    onPress={handleSignOut}
+                                    disabled={deleting}
+                                    style={styles.account_button}
+                                />
+                                <PillButton
+                                    label={deleting ? 'Deleting…' : 'Delete account'}
+                                    danger
+                                    onPress={handleDeleteAccount}
+                                    disabled={deleting}
+                                    style={styles.account_button}
+                                />
+                            </View>
+                        </Panel>
+                    )}
+                </ScrollView>
+            </SafeAreaView>
+        </GestureDetector>
     );
 }
 
@@ -224,140 +348,16 @@ function BlockedOutlets() {
     );
 }
 
-export default function SettingsScreen() {
+function Row({ label, detail, control }: { label: string; detail?: string; control?: ReactNode }) {
     const theme = useTheme();
-    const haptics = useHaptics();
-    const { user } = useUser();
-    const { signOut, getToken } = useAuth();
-    const swipeGesture = useSwipeTabGesture('settings');
-    const [deleting, setDeleting] = useState(false);
-    const deletingRef = useRef(false);
-    const [accountKey, setAccountKey] = useState(0);
-
-    const handleSignOut = async () => {
-        haptics.light();
-        await signOut();
-        await AsyncStorage.removeItem('skippedAuth');
-        router.replace('/sign-in');
-    };
-
-    const handleConfirmDeleteAccount = async () => {
-        if (deletingRef.current) return;
-        deletingRef.current = true;
-        haptics.warning();
-        setDeleting(true);
-        try {
-            const token = await getToken().catch(() => null);
-            const outcome = token ? await deleteAccount(token) : 'failed';
-            if (outcome === 'deleted') {
-                try {
-                    await signOut();
-                } catch (error) {
-                    console.warn('[settings] sign-out after account deletion failed:', error);
-                }
-                await AsyncStorage.removeItem('skippedAuth');
-                router.replace('/sign-in');
-                return;
-            }
-            if (outcome === 'partial') {
-                Alert.alert(
-                    "Couldn't close account",
-                    "Your data was removed, but your account couldn't be closed. Please try again.",
-                );
-                try {
-                    await clearLocalInterests();
-                    await clearLocalBlocklist();
-                    await clearLocalSavedArticles();
-                } catch (error) {
-                    console.warn('[settings] local clear after partial deletion failed:', error);
-                }
-                setAccountKey((key) => key + 1);
-                return;
-            }
-            Alert.alert(
-                "Couldn't delete account",
-                'Your account is still active. Please try again.',
-            );
-        } finally {
-            deletingRef.current = false;
-            setDeleting(false);
-        }
-    };
-
-    const handleDeleteAccount = () => {
-        haptics.light();
-        Alert.alert(
-            'Delete account?',
-            "This permanently deletes your account and everything synced to it: saved articles, blocked sources, reports, and interests. It can't be undone. You can keep using the app signed out.",
-            [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: handleConfirmDeleteAccount },
-            ],
-        );
-    };
-
-    const email = user?.primaryEmailAddress?.emailAddress ?? '';
-
     return (
-        <GestureDetector gesture={swipeGesture}>
-            <SafeAreaView
-                style={[styles.screen, { backgroundColor: theme.wall }]}
-                edges={['top', 'left', 'right']}
-            >
-                <ScrollView
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={styles.content}
-                >
-                    <ScreenTitle title="Settings" />
-
-                    {!user && (
-                        <Panel>
-                            <Row
-                                label="Sign in to sync"
-                                detail="Keep your topics and saved stories on every device."
-                            />
-                            <PillButton
-                                label="Sign in"
-                                tone="ink"
-                                onPress={() => {
-                                    haptics.light();
-                                    router.push('/sign-in');
-                                }}
-                                style={styles.wide}
-                            />
-                        </Panel>
-                    )}
-
-                    <Look />
-                    <Reading />
-                    <BlockedOutlets key={accountKey} />
-
-                    {user && (
-                        <Panel>
-                            <Row
-                                label={user.fullName || email || 'Signed in'}
-                                detail={user.fullName ? email : 'Your topics and saves are synced.'}
-                            />
-                            <View style={styles.account}>
-                                <PillButton
-                                    label="Sign out"
-                                    onPress={handleSignOut}
-                                    disabled={deleting}
-                                    style={styles.account_button}
-                                />
-                                <PillButton
-                                    label={deleting ? 'Deleting…' : 'Delete account'}
-                                    danger
-                                    onPress={handleDeleteAccount}
-                                    disabled={deleting}
-                                    style={styles.account_button}
-                                />
-                            </View>
-                        </Panel>
-                    )}
-                </ScrollView>
-            </SafeAreaView>
-        </GestureDetector>
+        <View style={styles.row}>
+            <View style={styles.row_text}>
+                <Text style={[styles.label, { color: theme.ink }]}>{label}</Text>
+                {detail && <Text style={[styles.detail, { color: theme.ink2 }]}>{detail}</Text>}
+            </View>
+            {control}
+        </View>
     );
 }
 

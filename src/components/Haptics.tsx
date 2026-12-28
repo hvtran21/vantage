@@ -71,5 +71,3 @@ export function HapticsProvider({ children }: { children: ReactNode }) {
 
     return <HapticsContext.Provider value={api}>{children}</HapticsContext.Provider>;
 }
-
-export default HapticsProvider;

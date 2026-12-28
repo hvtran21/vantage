@@ -11,6 +11,9 @@ import { Icon } from '@/components/Icon';
 import { FONT, useTheme } from '@/components/Theme';
 import { GUTTER, PillButton, ScreenTitle, useProgress } from '@/components/ui';
 
+const BLOCK = 22;
+const FILL = 40;
+
 export default function WelcomePage() {
     const theme = useTheme();
     const haptics = useHaptics();
@@ -66,9 +69,6 @@ export default function WelcomePage() {
         </SafeAreaView>
     );
 }
-
-const BLOCK = 22;
-const FILL = 40;
 
 function TopicPick({
     topic,

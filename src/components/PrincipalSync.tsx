@@ -44,5 +44,3 @@ export function PrincipalSync() {
 
     return null;
 }
-
-export default PrincipalSync;

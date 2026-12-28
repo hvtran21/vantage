@@ -36,12 +36,6 @@ type StoryRowProps = {
     onBlocked: (domain: string) => void;
 };
 
-function outletName(article: Pick<Article, 'source' | 'source_domain' | 'url'>): string {
-    return (
-        getPublisherLabel(domainForArticle(article), article.source)?.name ?? article.source ?? ''
-    );
-}
-
 function StoryRowView({
     article,
     lead = false,
@@ -295,6 +289,12 @@ function StoryRowView({
 }
 
 export const StoryRow = memo(StoryRowView);
+
+function outletName(article: Pick<Article, 'source' | 'source_domain' | 'url'>): string {
+    return (
+        getPublisherLabel(domainForArticle(article), article.source)?.name ?? article.source ?? ''
+    );
+}
 
 const styles = StyleSheet.create({
     pressed: {

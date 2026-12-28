@@ -40,5 +40,3 @@ export function Icon({ name, color, size = 24, weight = 1.8, filled = false }: I
         </Svg>
     );
 }
-
-export default Icon;

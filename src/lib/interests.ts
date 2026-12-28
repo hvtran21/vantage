@@ -7,11 +7,14 @@ import { canonicalTopics, type Topic } from '@/lib/topics';
 const STORAGE_KEY = 'genreSelection';
 const PENDING_KEY = 'genreSelectionPending';
 
-type State = { topics: Topic[]; pending: Topic[] };
-
 const signedOut: GetToken = async () => undefined;
 
+type State = { topics: Topic[]; pending: Topic[] };
+
 const listeners = new Set<() => void>();
+let queue: Promise<unknown> = Promise.resolve();
+let sending = 0;
+let changes = 0;
 
 export function onInterestsChanged(listener: () => void): () => void {
     listeners.add(listener);
@@ -27,8 +30,6 @@ async function writeList(key: string, topics: Topic[]): Promise<void> {
     if (topics.length > 0) await AsyncStorage.setItem(key, topics.join(','));
     else await AsyncStorage.removeItem(key);
 }
-
-let queue: Promise<unknown> = Promise.resolve();
 
 function update(change: (state: State) => State): Promise<void> {
     const run = async () => {
@@ -52,9 +53,6 @@ const without = (topics: Topic[], gone: string) => topics.filter((topic) => topi
 export async function getInterests(): Promise<Topic[]> {
     return readList(STORAGE_KEY);
 }
-
-let sending = 0;
-let changes = 0;
 
 async function asChange<T>(send: () => Promise<T>): Promise<T> {
     sending++;
