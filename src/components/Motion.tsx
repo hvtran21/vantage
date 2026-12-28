@@ -60,5 +60,3 @@ export function MotionProvider({ children }: { children: ReactNode }) {
         </MotionContext.Provider>
     );
 }
-
-export default MotionProvider;

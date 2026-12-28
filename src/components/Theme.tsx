@@ -10,13 +10,6 @@ import {
 import { Appearance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export type ThemeMode = 'light' | 'dark' | 'system';
-type ResolvedScheme = 'light' | 'dark';
-
-function toResolvedScheme(scheme: ReturnType<typeof Appearance.getColorScheme>): ResolvedScheme {
-    return scheme === 'light' ? 'light' : 'dark';
-}
-
 const STORAGE_KEY = 'themeMode';
 
 export const FONT = {
@@ -54,6 +47,9 @@ const darkTheme: Theme = {
 };
 
 const THEMES: Record<ResolvedScheme, Theme> = { light: lightTheme, dark: darkTheme };
+
+export type ThemeMode = 'light' | 'dark' | 'system';
+type ResolvedScheme = 'light' | 'dark';
 
 type ThemeApi = {
     mode: ThemeMode;
@@ -107,4 +103,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const api = useMemo<ThemeApi>(() => ({ mode, theme, setMode }), [mode, theme, setMode]);
 
     return <ThemeContext.Provider value={api}>{children}</ThemeContext.Provider>;
+}
+
+function toResolvedScheme(scheme: ReturnType<typeof Appearance.getColorScheme>): ResolvedScheme {
+    return scheme === 'light' ? 'light' : 'dark';
 }

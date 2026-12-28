@@ -9,12 +9,9 @@ import { isNew, newCutoff, type Visit } from '@/lib/visit';
 
 export const BASE_URL = resolveBaseUrl(process.env.EXPO_PUBLIC_BASE_URL, __DEV__);
 
-// Keeps articles that have no domain.
-const notBlocked = (table: string) =>
-    `NOT EXISTS (SELECT 1 FROM blocked_sources b WHERE b.source_domain = ${table}.source_domain)`;
-const NOT_BLOCKED = notBlocked('articles');
-
-export type LocalCursor = { publishedAt: string; id: string };
+export const SYNC_LIMIT = 100;
+export const SYNC_LIMIT_ALL = 40;
+const SEARCH_LIMIT = 50;
 
 const ORDER_KEY = "COALESCE(published_at, '')";
 const ORDER_BY = `ORDER BY ${ORDER_KEY} DESC, id DESC`;
@@ -24,6 +21,17 @@ const UNREAD_ONLY = `read_at IS NULL AND (cluster_id IS NULL OR NOT EXISTS (
     SELECT 1 FROM articles seen
     WHERE seen.cluster_id = articles.cluster_id AND seen.read_at IS NOT NULL))`;
 
+// Keeps articles that have no domain.
+const notBlocked = (table: string) =>
+    `NOT EXISTS (SELECT 1 FROM blocked_sources b WHERE b.source_domain = ${table}.source_domain)`;
+const NOT_BLOCKED = notBlocked('articles');
+
+export type LocalCursor = { publishedAt: string; id: string };
+
+export type FeedFilters = { hideRead?: boolean };
+
+type CachedArticleState = Pick<Article, 'saved' | 'read_at' | 'source_count' | 'story_sources'>;
+
 const newestInStory = (filter: string) => `(cluster_id IS NULL OR NOT EXISTS (
     SELECT 1 FROM articles newer
     WHERE newer.cluster_id = articles.cluster_id AND ${filter}
@@ -31,21 +39,20 @@ const newestInStory = (filter: string) => `(cluster_id IS NULL OR NOT EXISTS (
            OR (COALESCE(newer.published_at, '') = COALESCE(articles.published_at, '')
                AND newer.id > articles.id))))`;
 
-export type FeedFilters = { hideRead?: boolean };
-
 const readClause = (filters?: FeedFilters) => (filters?.hideRead ? `AND ${UNREAD_ONLY}` : '');
 
 const cursorClause = (cursor?: LocalCursor) => (cursor ? `AND ${AFTER_CURSOR}` : '');
 const cursorParams = (cursor?: LocalCursor) =>
     cursor ? [cursor.publishedAt, cursor.publishedAt, cursor.id] : [];
 
+const inTopics = (table: string, count: number) =>
+    `EXISTS (SELECT 1 FROM article_topics t WHERE t.article_id = ${table}.id
+             AND t.topic IN (${Array(count).fill('?').join(', ')}))`;
+
 export function cursorAfter(articles: Article[]): LocalCursor | undefined {
     const last = articles[articles.length - 1];
     return last ? { publishedAt: last.published_at ?? '', id: last.id } : undefined;
 }
-
-export const SYNC_LIMIT = 100;
-export const SYNC_LIMIT_ALL = 40;
 
 /** Fetches each topic's newest stories. False if the request failed. */
 export async function syncTopics(
@@ -64,10 +71,6 @@ export async function syncTopics(
     await updateArticleQueryTime();
     return true;
 }
-
-const inTopics = (table: string, count: number) =>
-    `EXISTS (SELECT 1 FROM article_topics t WHERE t.article_id = ${table}.id
-             AND t.topic IN (${Array(count).fill('?').join(', ')}))`;
 
 export async function getNewInTopic(
     topic: string,
@@ -129,8 +132,6 @@ export async function getCachedArticles(ids: string[], filters?: FeedFilters): P
     return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-type CachedArticleState = Pick<Article, 'saved' | 'read_at' | 'source_count' | 'story_sources'>;
-
 async function getCachedArticleStates(): Promise<Map<string, CachedArticleState>> {
     const db = await getDb();
     const rows = await db.getAllAsync<CachedArticleState & { id: string }>(
@@ -169,8 +170,6 @@ export async function getAllArticles(
     );
     return (results as Article[]) ?? [];
 }
-
-const SEARCH_LIMIT = 50;
 
 async function queryLocalArticles(query: string): Promise<Article[]> {
     const db = await getDb();

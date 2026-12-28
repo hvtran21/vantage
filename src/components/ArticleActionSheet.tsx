@@ -53,11 +53,12 @@ import { scaleMs, scaleSpring } from '@/lib/motion';
 const POPOVER_WIDTH = 232;
 const GAP = 8;
 const MARGIN = 12;
+const TAB_BAR_ZONE = 56;
 const POP = { damping: 20, stiffness: 300, mass: 0.5 };
 
-export type AnchorRect = { x: number; y: number; width: number; height: number };
+type AnchorRect = { x: number; y: number; width: number; height: number };
 
-export type ActionSheetRequest = {
+type ActionSheetRequest = {
     article: Article;
     saved: boolean;
     anchor: AnchorRect;
@@ -72,61 +73,21 @@ type ActionSheetApi = {
     close: () => void;
 };
 
+type ActionRowProps = {
+    icon: IconProp;
+    label: string;
+    onPress: () => void;
+    tone?: 'default' | 'danger';
+};
+
+type Position = { top: number; left: number };
+
 const ActionSheetContext = createContext<ActionSheetApi | null>(null);
 
 export function useActionSheet(): ActionSheetApi {
     const api = useContext(ActionSheetContext);
     if (!api) throw new Error('useActionSheet must be used inside ActionSheetProvider');
     return api;
-}
-
-interface ActionRowProps {
-    icon: IconProp;
-    label: string;
-    onPress: () => void;
-    tone?: 'default' | 'danger';
-}
-
-function ActionRow({ icon, label, onPress, tone = 'default' }: ActionRowProps) {
-    const theme = useTheme();
-    const styles = useMemo(() => makeStyles(theme), [theme]);
-    const color = tone === 'danger' ? theme.danger : theme.ink;
-    return (
-        <Pressable
-            style={(state) => [styles.row, state.pressed && styles.row_pressed]}
-            onPress={onPress}
-            accessibilityRole="menuitem"
-        >
-            <FontAwesomeIcon icon={icon} size={16} color={color} />
-            <Text style={[styles.row_label, { color }]}>{label}</Text>
-        </Pressable>
-    );
-}
-
-type Position = { top: number; left: number };
-
-const TAB_BAR_ZONE = 56;
-
-function computePosition(
-    anchor: AnchorRect,
-    menuHeight: number,
-    insets: { top: number; bottom: number },
-    screenWidth: number,
-    screenHeight: number,
-): Position {
-    const anchorTop = anchor.y + (Platform.OS === 'android' ? insets.top : 0);
-
-    let left = anchor.x + anchor.width - POPOVER_WIDTH;
-    left = Math.min(Math.max(left, MARGIN), screenWidth - POPOVER_WIDTH - MARGIN);
-
-    const bottomObstruction = insets.bottom + TAB_BAR_ZONE + MARGIN;
-    const spaceBelow = screenHeight - bottomObstruction - (anchorTop + anchor.height + GAP);
-    const opensUpward = spaceBelow < menuHeight;
-    const top = opensUpward ? anchorTop - GAP - menuHeight : anchorTop + anchor.height + GAP;
-
-    const minTop = insets.top + MARGIN;
-    const maxTop = Math.max(screenHeight - bottomObstruction - menuHeight, minTop);
-    return { top: Math.min(Math.max(top, minTop), maxTop), left };
 }
 
 export function ActionSheetProvider({ children }: { children: ReactNode }) {
@@ -358,6 +319,44 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
     );
 }
 
+function ActionRow({ icon, label, onPress, tone = 'default' }: ActionRowProps) {
+    const theme = useTheme();
+    const styles = useMemo(() => makeStyles(theme), [theme]);
+    const color = tone === 'danger' ? theme.danger : theme.ink;
+    return (
+        <Pressable
+            style={(state) => [styles.row, state.pressed && styles.row_pressed]}
+            onPress={onPress}
+            accessibilityRole="menuitem"
+        >
+            <FontAwesomeIcon icon={icon} size={16} color={color} />
+            <Text style={[styles.row_label, { color }]}>{label}</Text>
+        </Pressable>
+    );
+}
+
+function computePosition(
+    anchor: AnchorRect,
+    menuHeight: number,
+    insets: { top: number; bottom: number },
+    screenWidth: number,
+    screenHeight: number,
+): Position {
+    const anchorTop = anchor.y + (Platform.OS === 'android' ? insets.top : 0);
+
+    let left = anchor.x + anchor.width - POPOVER_WIDTH;
+    left = Math.min(Math.max(left, MARGIN), screenWidth - POPOVER_WIDTH - MARGIN);
+
+    const bottomObstruction = insets.bottom + TAB_BAR_ZONE + MARGIN;
+    const spaceBelow = screenHeight - bottomObstruction - (anchorTop + anchor.height + GAP);
+    const opensUpward = spaceBelow < menuHeight;
+    const top = opensUpward ? anchorTop - GAP - menuHeight : anchorTop + anchor.height + GAP;
+
+    const minTop = insets.top + MARGIN;
+    const maxTop = Math.max(screenHeight - bottomObstruction - menuHeight, minTop);
+    return { top: Math.min(Math.max(top, minTop), maxTop), left };
+}
+
 const makeStyles = (theme: Theme) =>
     StyleSheet.create({
         root: {
@@ -404,5 +403,3 @@ const makeStyles = (theme: Theme) =>
             flexShrink: 1,
         },
     });
-
-export default ActionSheetProvider;

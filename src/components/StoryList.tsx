@@ -15,23 +15,6 @@ type Item =
     | { type: 'heading'; key: string; text: string }
     | { type: 'story'; key: string; story: Article; lead: boolean; first: boolean; last: boolean };
 
-function toItems(stories: Article[], visit: Visit | null, leads: boolean): Item[] {
-    const fresh = visit ? stories.filter((story) => isNew(story, visit)) : [];
-    const rest = stories.filter((story) => !fresh.includes(story));
-    const groups = [fresh, rest].filter((group) => group.length > 0);
-    return groups.flatMap((group, groupIndex) => [
-        ...(groupIndex > 0 ? [{ type: 'heading' as const, key: 'earlier', text: 'Earlier' }] : []),
-        ...group.map((story, index) => ({
-            type: 'story' as const,
-            key: story.id,
-            story,
-            lead: leads && groupIndex === 0 && index === 0 && Boolean(story.url_to_image),
-            first: index === 0,
-            last: index === group.length - 1,
-        })),
-    ]);
-}
-
 type StoryListProps = {
     createFeed: (refresh: boolean) => Feed;
     header: ReactElement;
@@ -205,6 +188,23 @@ export function StoryList({
             }
         />
     );
+}
+
+function toItems(stories: Article[], visit: Visit | null, leads: boolean): Item[] {
+    const fresh = visit ? stories.filter((story) => isNew(story, visit)) : [];
+    const rest = stories.filter((story) => !fresh.includes(story));
+    const groups = [fresh, rest].filter((group) => group.length > 0);
+    return groups.flatMap((group, groupIndex) => [
+        ...(groupIndex > 0 ? [{ type: 'heading' as const, key: 'earlier', text: 'Earlier' }] : []),
+        ...group.map((story, index) => ({
+            type: 'story' as const,
+            key: story.id,
+            story,
+            lead: leads && groupIndex === 0 && index === 0 && Boolean(story.url_to_image),
+            first: index === 0,
+            last: index === group.length - 1,
+        })),
+    ]);
 }
 
 const styles = StyleSheet.create({
