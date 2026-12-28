@@ -34,8 +34,7 @@ export function useOpenStory<List extends ScrollView | FlatList>() {
                 let lost = 0;
                 last?.row.current?.measureInWindow((_lastX, lastTop, _lastWidth, height) => {
                     const extra = height - last.closedHeight;
-                    // Too near the top there's no room to follow, so it folds instead.
-                    if (lastTop < top && extra <= offset.current) lost = extra;
+                    if (lastTop < 0 && extra <= offset.current) lost = extra;
                 });
                 setShown({ openId: id, snapId: lost > 0 ? last!.id : null, lost });
             });
