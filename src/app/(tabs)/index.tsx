@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import {
     ActivityIndicator,
     AppState,
@@ -34,6 +34,7 @@ import { useSwipeTabGesture } from '@/components/SwipeTabs';
 import { FONT, useTheme } from '@/components/Theme';
 import { useToken } from '@/components/useToken';
 import {
+    Divider,
     GUTTER,
     Notice,
     PANEL_RADIUS,
@@ -289,13 +290,15 @@ export default function TodayScreen() {
             children.push(
                 <Panel key={`${topic}-body`} style={styles.body}>
                     {stories.map((story, index) => (
-                        <StoryRow
-                            key={story.id}
-                            article={story}
-                            lead={index === 0}
-                            onPatch={onPatch}
-                            onBlocked={onBlocked}
-                        />
+                        <Fragment key={story.id}>
+                            {index > 0 && <Divider />}
+                            <StoryRow
+                                article={story}
+                                lead={index === 0}
+                                onPatch={onPatch}
+                                onBlocked={onBlocked}
+                            />
+                        </Fragment>
                     ))}
                     {left > 0 && (
                         <PillButton
