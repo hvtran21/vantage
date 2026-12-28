@@ -493,7 +493,6 @@ const styles = StyleSheet.create({
         flex: 1,
         fontFamily: FONT.display,
         fontSize: 30,
-        lineHeight: 33,
         letterSpacing: -0.3,
     },
     header_count: {
