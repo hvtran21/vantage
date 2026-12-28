@@ -26,6 +26,7 @@ import { Icon } from '@/components/Icon';
 import { StoryRow, type StoryPatch } from '@/components/StoryRow';
 import { useSwipeTabGesture } from '@/components/SwipeTabs';
 import { FONT, useTheme } from '@/components/Theme';
+import { useOpenStory } from '@/components/useOpenStory';
 import { useToken } from '@/components/useToken';
 import { GUTTER, Notice, PanelSlice, ScreenTitle, SectionTitle, Swatch } from '@/components/ui';
 
@@ -42,6 +43,7 @@ export default function BrowseScreen() {
     const [found, setFound] = useState<Found | null>(null);
     const [only, setOnly] = useState<Topic | null>(null);
     const inputRef = useRef<TextInput>(null);
+    const { openId, snapId, toggle, close, beside, listRef, onScroll } = useOpenStory<FlatList>();
 
     const term = query.trim();
     const searching = term.length >= MIN_QUERY;
@@ -49,7 +51,13 @@ export default function BrowseScreen() {
     const changeQuery = (text: string) => {
         setQuery(text);
         setOnly(null);
+        close();
         if (text.trim().length < MIN_QUERY) setFound(null);
+    };
+
+    const filterBy = (topic: Topic | null) => {
+        setOnly(topic);
+        close();
     };
 
     useEffect(() => {
@@ -117,6 +125,8 @@ export default function BrowseScreen() {
                 edges={['top', 'left', 'right']}
             >
                 <FlatList
+                    ref={listRef}
+                    onScroll={onScroll}
                     data={shown}
                     keyExtractor={(story) => story.id}
                     showsVerticalScrollIndicator={false}
@@ -158,17 +168,28 @@ export default function BrowseScreen() {
                                 )}
                             </View>
                             {searching ? (
-                                <TopicFilter results={results} selected={only} onSelect={setOnly} />
+                                <TopicFilter
+                                    results={results}
+                                    selected={only}
+                                    onSelect={filterBy}
+                                />
                             ) : (
                                 <Directory />
                             )}
                         </>
                     }
                     renderItem={({ item, index }) => (
-                        <PanelSlice first={index === 0} last={index === shown.length - 1}>
+                        <PanelSlice
+                            first={index === 0}
+                            last={index === shown.length - 1}
+                            hideDivider={beside(item.id, shown[index - 1]?.id)}
+                        >
                             <StoryRow
                                 article={item}
                                 showTopic
+                                open={openId === item.id}
+                                snap={snapId === item.id}
+                                onToggle={toggle}
                                 onPatch={onPatch}
                                 onBlocked={onBlocked}
                             />

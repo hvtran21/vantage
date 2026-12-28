@@ -114,7 +114,9 @@ function unscaledAnimations(source: string, file = 'sample.tsx'): string[] {
             if ((name === 'duration' || name === 'delay') && !calls(first, 'scaleMs')) {
                 report(node, `${name}() without scaleMs`);
             }
-            if (SCROLLS.has(name) && !dependsOnScale(option(first, 'animated'))) {
+            const animated = option(first, 'animated');
+            const jumps = animated?.getText(tree) === 'animated: false';
+            if (SCROLLS.has(name) && !jumps && !dependsOnScale(animated)) {
                 report(node, `${name} without animated tied to the motion scale`);
             }
         }
@@ -177,6 +179,8 @@ const SAFE = [
     '<Animated.View entering={withMotion(scale, () => FadeIn.duration(scaleMs(scale, 300)))} />;',
     '<Image transition={scaleMs(scale, 200)} />;',
     'view.scrollTo({ y: 0, animated: scale !== 0 });',
+    'view.scrollTo({ y: 0, animated: false });',
+    'list.scrollToOffset({ offset: 0, animated: false });',
     "<Modal animationType={scale === 0 ? 'none' : 'fade'} />;",
     "const push = scale === 0 ? 'none' : 'slide_from_right'; <S options={{ animation: push }} />;",
 ];

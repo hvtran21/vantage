@@ -32,6 +32,7 @@ import { QuietTopics } from '@/components/QuietTopics';
 import { StoryRow, type StoryPatch } from '@/components/StoryRow';
 import { useSwipeTabGesture } from '@/components/SwipeTabs';
 import { FONT, useTheme } from '@/components/Theme';
+import { useOpenStory } from '@/components/useOpenStory';
 import { useToken } from '@/components/useToken';
 import {
     Divider,
@@ -88,7 +89,7 @@ export default function TodayScreen() {
     const synced = useRef({ topics: '', at: 0 });
     const leads = useRef<Leads>({ since: '', ids: {} });
 
-    const scrollRef = useRef<ScrollView>(null);
+    const { openId, snapId, toggle, beside, listRef, onScroll } = useOpenStory<ScrollView>();
     const sectionY = useRef<Partial<Record<Topic, number>>>({});
 
     const load = useCallback(
@@ -211,7 +212,7 @@ export default function TodayScreen() {
 
     const jumpTo = (topic: Topic) => {
         haptics.selection();
-        scrollRef.current?.scrollTo({ y: sectionY.current[topic] ?? 0, animated: scale !== 0 });
+        listRef.current?.scrollTo({ y: sectionY.current[topic] ?? 0, animated: scale !== 0 });
     };
 
     const total = sections.reduce((sum, section) => sum + section.count, 0);
@@ -291,10 +292,20 @@ export default function TodayScreen() {
                 <Panel key={`${topic}-body`} style={styles.body}>
                     {stories.map((story, index) => (
                         <Fragment key={story.id}>
-                            {index > 0 && <Divider />}
+                            {index > 0 && (
+                                <Divider
+                                    hidden={beside(
+                                        story.id,
+                                        index > 1 ? stories[index - 1].id : undefined,
+                                    )}
+                                />
+                            )}
                             <StoryRow
                                 article={story}
                                 lead={index === 0}
+                                open={openId === story.id}
+                                snap={snapId === story.id}
+                                onToggle={toggle}
                                 onPatch={onPatch}
                                 onBlocked={onBlocked}
                             />
@@ -355,7 +366,8 @@ export default function TodayScreen() {
                 edges={['top', 'left', 'right']}
             >
                 <ScrollView
-                    ref={scrollRef}
+                    ref={listRef}
+                    onScroll={onScroll}
                     stickyHeaderIndices={sticky}
                     showsVerticalScrollIndicator={false}
                     refreshControl={

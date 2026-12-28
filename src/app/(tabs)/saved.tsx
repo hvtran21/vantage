@@ -11,6 +11,7 @@ import { withoutPublisher } from '@/lib/stories';
 import { StoryRow, type StoryPatch } from '@/components/StoryRow';
 import { useSwipeTabGesture } from '@/components/SwipeTabs';
 import { useTheme } from '@/components/Theme';
+import { useOpenStory } from '@/components/useOpenStory';
 import { useToken } from '@/components/useToken';
 import { Notice, PanelSlice, ScreenTitle } from '@/components/ui';
 
@@ -19,6 +20,7 @@ export default function SavedScreen() {
     const getToken = useToken();
     const swipeGesture = useSwipeTabGesture('saved');
     const [stories, setStories] = useState<Article[] | null>(null);
+    const { openId, snapId, toggle, beside, listRef, onScroll } = useOpenStory<FlatList>();
 
     useFocusEffect(
         useCallback(() => {
@@ -66,6 +68,8 @@ export default function SavedScreen() {
                 edges={['top', 'left', 'right']}
             >
                 <FlatList
+                    ref={listRef}
+                    onScroll={onScroll}
                     data={stories ?? []}
                     keyExtractor={(story) => story.id}
                     showsVerticalScrollIndicator={false}
@@ -74,10 +78,17 @@ export default function SavedScreen() {
                         <ScreenTitle title={count > 0 ? `${count} saved` : 'Saved'} />
                     }
                     renderItem={({ item, index }) => (
-                        <PanelSlice first={index === 0} last={index === (stories?.length ?? 0) - 1}>
+                        <PanelSlice
+                            first={index === 0}
+                            last={index === (stories?.length ?? 0) - 1}
+                            hideDivider={beside(item.id, stories?.[index - 1]?.id)}
+                        >
                             <StoryRow
                                 article={item}
                                 showTopic
+                                open={openId === item.id}
+                                snap={snapId === item.id}
+                                onToggle={toggle}
                                 onPatch={onPatch}
                                 onBlocked={onBlocked}
                             />
